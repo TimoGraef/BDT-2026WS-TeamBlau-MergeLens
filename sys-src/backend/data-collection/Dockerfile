@@ -6,6 +6,6 @@ COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY data_collection.py .
+COPY data_collection.py github_api.py api_enrichment.py ./
 
 ENTRYPOINT ["python", "data_collection.py"]

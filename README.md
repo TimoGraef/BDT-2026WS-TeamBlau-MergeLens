@@ -52,6 +52,8 @@ The raw data is filtered to retain relevant PR-related events and remove unneces
 
 The label represents the historical merge outcome. Confirmed merges are positive examples, and confirmed closures without a merge are negative examples. The outcome is a proxy learning signal and does not establish technical quality or the reason for closure.
 
+For a quick start covering both phases, see the [data collection user guide](sys-doc/data-collection/user-guide.md).
+
 #### Run Phase 1 locally
 
 From `sys-src/backend/data-collection/` in PowerShell:
@@ -71,6 +73,26 @@ It writes CSV and Parquet for PRs whose opening and terminal events both fall wi
 The accompanying `*_summary.json` records the bounds, dataset filenames, outcome and bot counts, pending PRs, malformed records, download retries, and the frequency of each observed action. Retry counts reflect the downloads behind the successful checkpoints, including checkpoints reused from prior runs.
 
 Parquet preserves the typed schema. To read the CSV with the same types in Polars, use `pl.read_csv(path, schema_overrides=SCHEMA)` with `SCHEMA` from `data_collection.py`. Phase 1 exports are development datasets for inspection and later enrichment.
+
+#### Run Phase 2 locally
+
+From `sys-src/backend/data-collection/`, set `GITHUB_TOKEN` in the local `.env` file and choose a Phase 1 Parquet filename in `output/`.
+
+```powershell
+.\run_enrichment.bat --source pull_requests_20260101T000000Z_20261128T000000Z.parquet
+```
+
+With the existing image built, the equivalent Docker command is:
+
+```powershell
+docker run --rm --env-file .env --mount "type=bind,source=$((Get-Location).Path)/output,target=/app/output" --entrypoint python mergelens-data-collection -u api_enrichment.py --source pull_requests_20260101T000000Z_20261128T000000Z.parquet
+```
+
+With Python 3.12, installed dependencies, and `GITHUB_TOKEN` already in the environment, use `python api_enrichment.py --source <filename>.parquet`. The default target is 1,000 enriched records per observed terminal action with seed 42. Set `--closed 1 --merged 1` for a smoke test or `--seed` to choose another sample. Permanently unavailable PRs, PRs whose API response identifies a different PR, and API-verified bots are replaced with unused PRs from the same action group. Missing fields in otherwise successful API responses remain nullable.
+
+Rerun with the same source, sample sizes, and seed to reuse `output/.enrichment-checkpoints/`. A checkpoint binds the sample to the source file's content hash and stores selected replacements, completed lookup stages, and reduced user metadata. The collector requests one resource at a time, waits for GitHub's quota reset or retry delay, and backs off on transient failures. If retries are exhausted, rerunning resumes the same candidate. Final enriched CSV, Parquet, and summary JSON appear once both action targets are met. The summary reports attempted candidates, replacements, and exclusions. It is published last and serves as the completion marker.
+
+GitHub returns current PR text, merge status, and creator metadata. Text may have changed since opening, and a PR may have reopened since the archived terminal event. Phase 2 preserves the historical lifecycle fields and reports current-state discrepancies. `resolved_by_author` and creator metadata are diagnostic data. The initial model uses only title and description.
 
 ### 3. Data Storage
 
@@ -166,4 +188,4 @@ Suggested scopes include `database`, `frontend`, and `backend`.
 
 ## Project Status
 
-The standalone Phase 1 collector implements GH Archive extraction. The rest of this README describes the intended project workflow.
+The standalone collector implements GH Archive extraction and sampled GitHub API enrichment. The rest of this README describes the intended project workflow.
