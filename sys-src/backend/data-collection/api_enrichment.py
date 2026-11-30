@@ -28,6 +28,8 @@ RESULT_METRICS = (
     "verified_merged", "verified_unmerged", "unknown_outcomes_resolved",
     "corrected_merge_labels", "unresolved_outcomes",
     "resolved_by_author_true", "resolved_by_author_false", "resolved_by_author_null",
+    "excluded_resolved_by_author", "excluded_unknown_resolver",
+    "excluded_by_issue_prefilter",
     "excluded_bot_prs", "excluded_bot_accounts", "pr_state_discrepancies",
     "issue_state_discrepancies", "merged_action_discrepancies", "unverified_creator_type",
 )
@@ -235,7 +237,48 @@ def get_creator(api, user_cache, pr):
     return profile
 
 
-def read_issue(api, row, pr):
+def fetch_issue(api, url):
+    payload = api.get(url, "issue")
+    author = as_object(payload.get("user"))
+    issue = {
+        "url": as_string(payload.get("url")),
+        "pr_url": as_string(as_object(payload.get("pull_request")).get("url")),
+        "state": as_string(payload.get("state")),
+        "author_url": as_string(author.get("url")),
+        "author_id": api_id(author),
+        "closer_id": api_id(payload.get("closed_by")),
+    }
+    if "number" in payload:
+        issue["number"] = as_int(payload["number"])
+    return issue
+
+
+def prefetch_issue(api, row):
+    validate_url(row["pr_api"], "pr")
+    repository, number = row["pr_api"].rsplit("/pulls/", 1)
+    url = f"{repository}/issues/{number}"
+    try:
+        return {"url": url, "issue": fetch_issue(api, url)}
+    except UnavailableResource as exc:
+        return {"url": url, "unavailable": str(exc)}
+
+
+def same_url(first, second):
+    return bool(first and second and first.casefold() == second.casefold())
+
+
+def rejected_by_issue(row, issue):
+    return (
+        issue.get("state") == "closed"
+        and issue.get("number") == int(urlsplit(row["pr_api"]).path.rsplit("/", 1)[-1])
+        and same_url(issue.get("pr_url"), row["pr_api"])
+        and same_url(issue.get("author_url"), row["user_api"])
+        and issue.get("author_id") is not None
+        and issue["author_id"] == issue.get("closer_id")
+    )
+
+
+def read_issue(api, row, pr, prefetch):
     issue_url = pr["issue_url"]
     validate_url(issue_url, "issue")
     expected_number = int(urlsplit(row["pr_api"]).path.rsplit("/", 1)[-1])
@@ -244,42 +287,76 @@ def read_issue(api, row, pr):
     if urlsplit(issue_url).path.split("/")[:-2] != urlsplit(row["pr_api"]).path.split("/")[:-2]:
         # The PR may have moved. GitHub's PR payload supplies the current issue URL.
         LOGGER.info("GitHub returned a current issue URL in a different repository path")
-    payload = api.get(issue_url, "issue")
-    if "number" in payload and as_int(payload["number"]) != expected_number:
+    if prefetch and (
+        same_url(prefetch["url"], issue_url)
+        or same_url(prefetch.get("issue", {}).get("url"), issue_url)
+    ):
+        if "unavailable" in prefetch:
+            raise UnavailableResource(prefetch["unavailable"])
+        issue = prefetch["issue"]
+    else:
+        issue = fetch_issue(api, issue_url)
+    if "number" in issue and issue["number"] != expected_number:
         raise IntegrityError(f"GitHub returned a different issue number for PR {row['pr_id']}")
-    return {"state": as_string(payload.get("state")), "closer_id": api_id(payload.get("closed_by"))}
+    return {"state": issue["state"], "closer_id": issue["closer_id"]}
 
 
-def enrich_record(api, user_cache, path, row, state):
+def resolve_by_author(api, path, row, state, pr):
+    actor_id = None
+    if pr["state"] == "closed":
+        if pr["merged"] is True:
+            actor_id = pr["merger_id"]
+        elif pr["merged"] is False and pr["issue_url"] is not None:
+            if "issue" not in state:
+                state["issue"] = read_issue(api, row, pr, state.get("issue_prefetch"))
+                write_json(path, state)
+            if state["issue"]["state"] == "closed":
+                actor_id = state["issue"]["closer_id"]
+    author_id = pr["creator_id"]
+    return author_id == actor_id if author_id and actor_id else None
+
+
+def enrich_record(api, user_cache, path, row, state, include_resolved_by_author):
+    if not include_resolved_by_author:
+        if "issue_prefetch" not in state:
+            state["issue_prefetch"] = prefetch_issue(api, row)
+            write_json(path, state)
+        if rejected_by_issue(row, state["issue_prefetch"].get("issue", {})):
+            state["excluded_resolution"] = "excluded_resolved_by_author"
+            state["excluded_by_issue_prefilter"] = True
+            return
+
     if "pr" not in state:
         state["pr"] = read_pr(api, row)
         write_json(path, state)
     pr = state["pr"]
-    creator = {} if pr["creator_type"] == "Bot" else get_creator(api, user_cache, pr)
-    if pr["creator_type"] == "Bot" or creator.get("type") == "Bot":
-        state["excluded_bot"] = creator.get("id") or pr["creator_id"] or pr["creator_url"]
+    if pr["creator_type"] == "Bot":
+        state["excluded_bot"] = pr["creator_id"] or pr["creator_url"]
         return
 
-    merged = pr["merged"]
-    actor_id = None
-    if pr["state"] == "closed":
-        if merged is True:
-            actor_id = pr["merger_id"]
-        elif merged is False and pr["issue_url"] is not None:
-            if "issue" not in state:
-                state["issue"] = read_issue(api, row, pr)
-                write_json(path, state)
-            if state["issue"]["state"] == "closed":
-                actor_id = state["issue"]["closer_id"]
+    resolved = None
+    if not include_resolved_by_author:
+        if pr["creator_id"]:
+            resolved = resolve_by_author(api, path, row, state, pr)
+        if resolved is not False:
+            state["excluded_resolution"] = (
+                "excluded_resolved_by_author" if resolved else "excluded_unknown_resolver"
+            )
+            return
 
-    author_id = pr["creator_id"]
+    creator = get_creator(api, user_cache, pr)
+    if creator.get("type") == "Bot":
+        state["excluded_bot"] = creator.get("id") or pr["creator_id"] or pr["creator_url"]
+        return
+    if include_resolved_by_author:
+        resolved = resolve_by_author(api, path, row, state, pr)
     updates = {
         **{key: value for key, value in pr.items() if key in ("title", "description")},
         **{name: creator.get(name) for name in SCHEMA if name.startswith("user_")
            and name != "user_api"},
         "user_api": pr["creator_url"] or row["user_api"],
-        "merged": merged,
-        "resolved_by_author": author_id == actor_id if author_id and actor_id else None,
+        "merged": pr["merged"],
+        "resolved_by_author": resolved,
     }
     account_type = creator.get("type") or pr["creator_type"]
     state["creator_type_verified"] = account_type in {"User", "Organization", "Mannequin"}
@@ -301,6 +378,9 @@ def summarize(sample, directory):
             metrics["excluded_bot_prs"] += 1
             if state["excluded_bot"] is not None:
                 bot_accounts.add(state["excluded_bot"])
+        elif "excluded_resolution" in state:
+            metrics[state["excluded_resolution"]] += 1
+            metrics["excluded_by_issue_prefilter"] += bool(state.get("excluded_by_issue_prefilter"))
         elif "updates" in state:
             updates = state["updates"]
             merged, resolved = updates["merged"], updates["resolved_by_author"]
@@ -331,7 +411,8 @@ def summarize(sample, directory):
     metrics["excluded_bot_accounts"] = len(bot_accounts)
     metrics["pending_records"] = sample.height - (
         len(records) + metrics["skipped_unavailable"] + metrics["skipped_pr_id_mismatch"]
-        + metrics["excluded_bot_prs"]
+        + metrics["excluded_bot_prs"] + metrics["excluded_resolved_by_author"]
+        + metrics["excluded_unknown_resolver"]
     )
     return pl.from_dicts(records, schema=ENRICHED_SCHEMA), metrics
 
@@ -350,16 +431,17 @@ def publish(data, report, csv, parquet, metadata):
         staged_metadata.replace(metadata)
 
 
-def process_batch(batch, api, pr_cache, user_cache):
+def process_batch(batch, api, pr_cache, user_cache, include_resolved_by_author):
     for index, row in enumerate(batch.iter_rows(named=True), start=1):
         if index == 1 or index % 50 == 0:
             LOGGER.info("Processing batch candidate %d of %d", index, batch.height)
         path = pr_cache / f"{row['pr_id']}.json"
         state = read_json(path) if path.is_file() else {}
-        if any(key in state for key in ("updates", "excluded_bot", "unavailable", "pr_id_mismatch")):
+        if any(key in state for key in ("updates", "excluded_bot", "unavailable", "pr_id_mismatch",
+                                        "excluded_resolution")):
             continue
         try:
-            enrich_record(api, user_cache, path, row, state)
+            enrich_record(api, user_cache, path, row, state, include_resolved_by_author)
         except UnavailableResource as exc:
             state["unavailable"] = str(exc)
             LOGGER.warning("Skipping PR %s: %s", row["pr_id"], exc)
@@ -377,7 +459,8 @@ def action_counts(frame, requested):
     return {action: counts.get(action, 0) for action in requested}
 
 
-def fill_sample(source, sample, seed, requested, directory, api, pr_cache, user_cache):
+def fill_sample(source, sample, seed, requested, directory, api, pr_cache, user_cache,
+                include_resolved_by_author):
     reserve = sorted(directory.glob("reserve-*.parquet"))
     if reserve:
         sample = pl.concat([sample, *[pl.read_parquet(path) for path in reserve]])
@@ -386,7 +469,7 @@ def fill_sample(source, sample, seed, requested, directory, api, pr_cache, user_
     batch = sample
     round_number = len(reserve)
     while True:
-        process_batch(batch, api, pr_cache, user_cache)
+        process_batch(batch, api, pr_cache, user_cache, include_resolved_by_author)
         data, metrics = summarize(sample, pr_cache)
         actual = action_counts(data, requested)
         LOGGER.info("Enriched PRs so far: %s. Targets: %s", actual, requested)
@@ -410,7 +493,7 @@ def fill_sample(source, sample, seed, requested, directory, api, pr_cache, user_
         sample = pl.concat([sample, batch])
 
 
-def run_enrichment(session, token, source, seed, requested):
+def run_enrichment(session, token, source, seed, requested, include_resolved_by_author=True):
     if not token.strip():
         raise ValueError("GITHUB_TOKEN is required for GitHub API enrichment")
     if not 0 <= seed < 2**64 or any(count < 1 for count in requested.values()):
@@ -425,26 +508,42 @@ def run_enrichment(session, token, source, seed, requested):
         "github_api_version": API_VERSION,
         "version": 2,
     }
+    # Preserve the existing run ID and checkpoints for the default selection policy.
+    if not include_resolved_by_author:
+        config["include_resolved_by_author"] = False
+        config["issue_prefilter"] = True
     run_id = sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:20]
     directory = source.parent / ".enrichment-checkpoints" / run_id
     directory.mkdir(parents=True, exist_ok=True)
-    prefix = (f"{source.stem}_enriched_closed{requested['closed']}_merged{requested['merged']}"
-              f"_seed{seed}_{run_id}")
+    source_stem = source.stem.removeprefix("pull_requests_")
+    author_suffix = "" if include_resolved_by_author else "_a0"
+    prefix = f"{source_stem}_e_c{requested['closed']}_m{requested['merged']}_s{seed}{author_suffix}_{run_id}"
+    legacy_prefix = (f"{source.stem}_enriched_closed{requested['closed']}_merged{requested['merged']}"
+                     f"_seed{seed}_{run_id}")
+    suffixes = (".csv", ".parquet", "_summary.json")
     csv, parquet, metadata = (source.parent / f"{prefix}{suffix}"
-                              for suffix in (".csv", ".parquet", "_summary.json"))
+                              for suffix in suffixes)
+    legacy_paths = tuple(source.parent / f"{legacy_prefix}{suffix}" for suffix in suffixes)
     pr_cache = directory / "prs"
     user_cache = directory / "users"
     api_counts = directory / "api.json"
     log_path = source.parent / f"{prefix}.log"
+    legacy_log = source.parent / f"{legacy_prefix}.log"
+    if legacy_log.is_file() and not log_path.is_file():
+        log_path = legacy_log
     with run_lock(directory), run_log(log_path):
         LOGGER.info("Progress log: %s", log_path)
         LOGGER.info("%s enrichment for %s with targets %s and seed %d",
                     "Resuming" if (directory / "manifest.json").is_file() else "Starting",
                     source.name, requested, seed)
+        LOGGER.info("Include author-resolved PRs: %s", include_resolved_by_author)
         sample, manifest = get_sample(source, directory, config)
         if all(path.is_file() for path in (csv, parquet, metadata)):
             LOGGER.info("Enrichment already complete. Summary: %s", metadata.name)
             return csv, parquet, metadata
+        if all(path.is_file() for path in legacy_paths):
+            LOGGER.info("Enrichment already complete. Summary: %s", legacy_paths[-1].name)
+            return legacy_paths
         pr_cache.mkdir(exist_ok=True)
         user_cache.mkdir(exist_ok=True)
         api_metrics = Counter(read_json(api_counts) if api_counts.is_file() else {})
@@ -452,12 +551,13 @@ def run_enrichment(session, token, source, seed, requested):
                         lambda counts: write_json(api_counts, counts))
         try:
             sample, data, metrics = fill_sample(source, sample, seed, requested, directory, api,
-                                                pr_cache, user_cache)
+                                                pr_cache, user_cache, include_resolved_by_author)
         finally:
             write_json(api_counts, api_metrics)
         attempted = action_counts(sample, requested)
         report = {
             **config,
+            "include_resolved_by_author": include_resolved_by_author,
             "source_metadata": (f"{source.stem}_summary.json" if
                                 source.with_name(f"{source.stem}_summary.json").is_file() else None),
             "actual_sample_counts": action_counts(data, requested),
@@ -478,12 +578,23 @@ def run_enrichment(session, token, source, seed, requested):
     return csv, parquet, metadata
 
 
+def boolean_option(value):
+    values = {"true": True, "false": False}
+    try:
+        return values[value.casefold()]
+    except KeyError:
+        raise argparse.ArgumentTypeError("expected true or false") from None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Enrich a reproducible Phase 1 sample via GitHub.")
     parser.add_argument("--source", required=True, help="Phase 1 Parquet filename in the output folder")
     parser.add_argument("--closed", type=int, default=1000, help="Number of closed-action PRs")
     parser.add_argument("--merged", type=int, default=1000, help="Number of merged-action PRs")
     parser.add_argument("--seed", type=int, default=42, help="Sampling seed")
+    parser.add_argument("--include-resolved-by-author", "--include_resolved_by_author",
+                        type=boolean_option, default=True, metavar="{true,false}",
+                        help="Use false to retain only PRs confirmed to be resolved by someone else")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR,
                         help="Directory for the input, outputs, and checkpoints")
     args = parser.parse_args()
@@ -495,7 +606,8 @@ def main():
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
     with requests.Session() as session:
         paths = run_enrichment(session, token, args.output_dir / args.source, args.seed,
-                               {"closed": args.closed, "merged": args.merged})
+                               {"closed": args.closed, "merged": args.merged},
+                               include_resolved_by_author=args.include_resolved_by_author)
     for path in paths:
         print(f"Wrote {path}")
 

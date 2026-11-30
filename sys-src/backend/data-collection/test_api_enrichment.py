@@ -8,7 +8,8 @@ import polars as pl
 from polars.testing import assert_frame_equal
 import requests
 
-from api_enrichment import ENRICHED_SCHEMA, IntegrityError, run_enrichment, select_sample
+from api_enrichment import ENRICHED_SCHEMA, IntegrityError, boolean_option, run_enrichment
+from api_enrichment import select_sample
 from data_collection import SCHEMA, parse_timestamp
 from github_api import API_VERSION, ApiError, GitHubApi, UnavailableResource
 
@@ -70,7 +71,7 @@ class EnrichmentTests(unittest.TestCase):
         return run_enrichment(self.session, TOKEN, self.source, 42, REQUESTED)
 
     def assert_no_exports(self):
-        self.assertEqual([path.name for path in self.output.glob("*_enriched_*")
+        self.assertEqual([path.name for path in self.output.glob("*_e_c*_m*_s*")
                           if path.suffix != ".log"], [])
 
     def test_sampling_1000_per_group_without_replacement(self):
@@ -140,7 +141,7 @@ class EnrichmentTests(unittest.TestCase):
         self.assertEqual(report["attempted_sample_counts"], {"closed": 2, "merged": 3})
         self.assertEqual(report["replacement_counts"], {"closed": 0, "merged": 1})
         self.assertEqual(report["datasets"], {"csv": csv.name, "parquet": parquet.name})
-        self.assertIn("closed2_merged2_seed42", parquet.name)
+        self.assertRegex(parquet.name, r"^phase1_e_c2_m2_s42_[0-9a-f]{20}\.parquet$")
         metrics = report["metrics"]
         for key, expected in {
             "successful_enrichments": 4, "verified_merged": 2, "verified_unmerged": 2,
@@ -161,6 +162,104 @@ class EnrichmentTests(unittest.TestCase):
         self.assertEqual(self.run_sample(), (csv, parquet, summary))
         self.session.get.assert_not_called()
 
+        run_id = parquet.stem.rsplit("_", 1)[-1]
+        old_prefix = f"phase1_enriched_closed2_merged2_seed42_{run_id}"
+        old_paths = tuple(self.output / f"{old_prefix}{suffix}"
+                          for suffix in (".csv", ".parquet", "_summary.json"))
+        for path, old in zip((csv, parquet, summary), old_paths):
+            path.rename(old)
+        self.assertEqual(self.run_sample(), old_paths)
+        self.session.get.assert_not_called()
+
+    def test_only_other_resolvers_are_exported_and_replaced_within_group(self):
+        self.source = self.output / "pull_requests_20260101T000000Z_20261128T000000Z.parquet"
+        self.write_source([source_row(i, "closed" if i < 4 else "merged") for i in range(1, 7)])
+        requested = {"closed": 2, "merged": 2}
+        initial = select_sample(self.source, 42, requested)
+        author_closed = initial.filter(pl.col("terminal_action") == "closed")["pr_id"][0]
+        unknown_merged = initial.filter(pl.col("terminal_action") == "merged")["pr_id"][0]
+
+        def api_response(url, **_):
+            if "/users/" in url:
+                self.assertTrue(url.endswith("/creator-10"))
+                return response(user(10))
+            pr_id = int(url.rsplit("/", 1)[-1])
+            author_id = 20 if pr_id == author_closed else 10
+            if "/issues/" in url:
+                closer_id = author_id if pr_id == author_closed else 99
+                return response({
+                    "number": pr_id, "state": "closed",
+                    "pull_request": {"url": source_row(pr_id, "closed")["pr_api"]},
+                    "user": {"id": author_id, "url": f"{ROOT}/users/archive-user"},
+                    "closed_by": {"id": closer_id},
+                })
+            if pr_id < 4:
+                return response(pull(pr_id, False, user_id=author_id))
+            if pr_id == unknown_merged:
+                return response(pull(pr_id, True, user_id=50))
+            return response(pull(pr_id, True, merger={"id": 99}))
+
+        self.session.get.side_effect = api_response
+        csv, parquet, summary = run_enrichment(
+            self.session, TOKEN, self.source, 42, requested, include_resolved_by_author=False
+        )
+        self.assertRegex(parquet.name,
+                         r"^20260101T000000Z_20261128T000000Z_e_c2_m2_s42_a0_[0-9a-f]{20}\.parquet$")
+        frame = pl.read_parquet(parquet)
+        assert_frame_equal(pl.read_csv(csv, schema_overrides=ENRICHED_SCHEMA), frame)
+        self.assertEqual(set(frame["pr_id"]), set(range(1, 7)) - {author_closed, unknown_merged})
+        self.assertEqual(frame["resolved_by_author"].to_list(), [False] * 4)
+        report = json.loads(summary.read_text(encoding="utf-8"))
+        self.assertIs(report["include_resolved_by_author"], False)
+        self.assertEqual(report["replacement_counts"], {"closed": 1, "merged": 1})
+        self.assertEqual(report["metrics"]["excluded_resolved_by_author"], 1)
+        self.assertEqual(report["metrics"]["excluded_unknown_resolver"], 1)
+        self.assertEqual(report["metrics"]["excluded_by_issue_prefilter"], 1)
+        self.assertEqual(report["metrics"]["pr_requests"], 5)
+        self.assertEqual(report["metrics"]["issue_requests"], 6)
+        urls = [request.args[0] for request in self.session.get.call_args_list]
+        for pr_id in range(1, 7):
+            pr_url = source_row(pr_id, "closed")["pr_api"]
+            issue_url = pr_url.replace("/pulls/", "/issues/")
+            self.assertEqual(urls.count(issue_url), 1)
+            if pr_id == author_closed:
+                self.assertNotIn(pr_url, urls)
+            else:
+                self.assertLess(urls.index(issue_url), urls.index(pr_url))
+        self.assertEqual(report["metrics"]["user_requests"], 1)
+        self.assertEqual(report["metrics"]["cache_hits"], 3)
+        self.assertFalse(boolean_option("False"))
+        self.assertTrue(boolean_option("TRUE"))
+
+    def test_prefetched_issue_is_reused_after_interruption_and_redirect(self):
+        self.write_source([source_row(1, "closed"), source_row(2, "merged", True)])
+        requested = {"closed": 1, "merged": 1}
+        moved_issue = f"{ROOT}/repos/example/renamed/issues/1"
+        closed = pull(1, False)
+        closed["issue_url"] = moved_issue
+        self.session.get.side_effect = [
+            response({"url": moved_issue, "number": 1, "state": "closed",
+                      "closed_by": {"id": 99}}),
+            KeyboardInterrupt(),
+        ]
+        with self.assertRaises(KeyboardInterrupt):
+            run_enrichment(self.session, TOKEN, self.source, 42, requested, False)
+        self.assert_no_exports()
+        self.session.get.reset_mock()
+        self.session.get.side_effect = [
+            response(closed), response(user(10)), response(status=404),
+            response(pull(2, True, merger={"id": 99})),
+        ]
+        _, parquet, summary = run_enrichment(self.session, TOKEN, self.source, 42, requested, False)
+        urls = [request.args[0] for request in self.session.get.call_args_list]
+        self.assertEqual(urls, [
+            f"{ROOT}/repos/example/project/pulls/1", f"{ROOT}/users/creator-10",
+            f"{ROOT}/repos/example/project/issues/2", f"{ROOT}/repos/example/project/pulls/2",
+        ])
+        self.assertEqual(pl.read_parquet(parquet)["resolved_by_author"].to_list(), [False, False])
+        report = json.loads(summary.read_text(encoding="utf-8"))
+        self.assertEqual(report["metrics"]["issue_requests"], 2)
+
     def test_404_replacement_keeps_its_action_and_survives_interruption(self):
         self.write_source([source_row(1, "closed"), source_row(2, "merged", True),
                            source_row(3, "closed")])
@@ -178,7 +277,7 @@ class EnrichmentTests(unittest.TestCase):
         reserve = next(self.output.glob(".enrichment-checkpoints/*/reserve-*.parquet"))
         self.assertEqual(pl.read_parquet(reserve)["pr_id"].to_list(), [replacement])
         self.assert_no_exports()
-        log, = self.output.glob("*_enriched_*.log")
+        log, = self.output.glob("*_e_c*_m*_s*.log")
         before_resume = log.read_text(encoding="utf-8")
         self.assertRegex(before_resume, r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z INFO")
         self.assertIn("Enrichment interrupted", before_resume)
@@ -189,7 +288,7 @@ class EnrichmentTests(unittest.TestCase):
         ]
         with self.assertLogs(level="INFO"):
             _, parquet, report_path = run_enrichment(self.session, TOKEN, self.source, 42, requested)
-        self.assertEqual(list(self.output.glob("*_enriched_*.log")), [log])
+        self.assertEqual(list(self.output.glob("*_e_c*_m*_s*.log")), [log])
         after_resume = log.read_text(encoding="utf-8")
         self.assertTrue(after_resume.startswith(before_resume))
         self.assertIn("Resuming enrichment", after_resume)
