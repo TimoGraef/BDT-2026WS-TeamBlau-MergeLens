@@ -8,6 +8,7 @@ import logging
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import gmtime
 from urllib.parse import urlsplit
 
 import polars as pl
@@ -79,6 +80,29 @@ def run_lock(directory):
         except OSError:
             raise RuntimeError(f"Could not lock enrichment checkpoint {directory}") from None
         yield
+
+
+@contextmanager
+def run_log(path):
+    handler = logging.FileHandler(path, mode="a", encoding="utf-8")
+    formatter = logging.Formatter("%(asctime)sZ %(levelname)s %(message)s", "%Y-%m-%dT%H:%M:%S")
+    formatter.converter = gmtime
+    handler.setFormatter(formatter)
+    handler.setLevel(logging.INFO)
+    handler.addFilter(lambda record: record.name in {LOGGER.name, "github_api"})
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        yield
+    except KeyboardInterrupt:
+        LOGGER.warning("Enrichment interrupted")
+        raise
+    except Exception:
+        LOGGER.exception("Enrichment stopped with an error")
+        raise
+    finally:
+        root.removeHandler(handler)
+        handler.close()
 
 
 def select_sample(source, seed, requested, excluded_ids=()):
@@ -365,6 +389,7 @@ def fill_sample(source, sample, seed, requested, directory, api, pr_cache, user_
         process_batch(batch, api, pr_cache, user_cache)
         data, metrics = summarize(sample, pr_cache)
         actual = action_counts(data, requested)
+        LOGGER.info("Enriched PRs so far: %s. Targets: %s", actual, requested)
         deficits = {action: requested[action] - actual[action] for action in requested}
         if not any(deficits.values()):
             return sample, data, metrics
@@ -410,9 +435,15 @@ def run_enrichment(session, token, source, seed, requested):
     pr_cache = directory / "prs"
     user_cache = directory / "users"
     api_counts = directory / "api.json"
-    with run_lock(directory):
+    log_path = source.parent / f"{prefix}.log"
+    with run_lock(directory), run_log(log_path):
+        LOGGER.info("Progress log: %s", log_path)
+        LOGGER.info("%s enrichment for %s with targets %s and seed %d",
+                    "Resuming" if (directory / "manifest.json").is_file() else "Starting",
+                    source.name, requested, seed)
         sample, manifest = get_sample(source, directory, config)
         if all(path.is_file() for path in (csv, parquet, metadata)):
+            LOGGER.info("Enrichment already complete. Summary: %s", metadata.name)
             return csv, parquet, metadata
         pr_cache.mkdir(exist_ok=True)
         user_cache.mkdir(exist_ok=True)
@@ -443,6 +474,7 @@ def run_enrichment(session, token, source, seed, requested):
         publish(data, report, csv, parquet, metadata)
         if (directory / "status.json").is_file():
             write_json(directory / "status.json", report)
+        LOGGER.info("Enrichment complete: %d PRs. Summary: %s", data.height, metadata.name)
     return csv, parquet, metadata
 
 

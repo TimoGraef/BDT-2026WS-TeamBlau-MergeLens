@@ -30,4 +30,13 @@ The sample sizes refer to the archived `terminal_action`. The GitHub API supplie
 
 Both phases write CSV, Parquet, and a JSON summary to `sys-src/backend/data-collection/output/`. Phase 2 writes separate files with `_enriched_` in their names. It publishes its JSON summary on completion with the final group counts, replacement counts, and API request totals.
 
+Phase 2 also writes a run-specific `*_enriched_*.log` file with UTC timestamps in the output directory. The console prints its path at startup. To follow the most recently updated enrichment log from a second PowerShell window, run these commands from the repository root.
+
+```powershell
+$log = Get-ChildItem .\sys-src\backend\data-collection\output\*_enriched_*.log |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Get-Content -LiteralPath $log.FullName -Tail 20 -Wait
+```
+
 To resume an interrupted run, rerun the same command. Phase 1 reuses completed daily checkpoints. Phase 2 resumes from its checkpoint when the source Parquet file, sample sizes, and seed are identical.
+It appends progress to the same log.

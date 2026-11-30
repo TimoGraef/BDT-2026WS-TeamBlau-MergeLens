@@ -69,6 +69,10 @@ class EnrichmentTests(unittest.TestCase):
     def run_sample(self):
         return run_enrichment(self.session, TOKEN, self.source, 42, REQUESTED)
 
+    def assert_no_exports(self):
+        self.assertEqual([path.name for path in self.output.glob("*_enriched_*")
+                          if path.suffix != ".log"], [])
+
     def test_sampling_1000_per_group_without_replacement(self):
         rows = [source_row(i, "closed" if i <= 1050 else "merged") for i in range(1, 2101)]
         self.write_source(rows + [rows[0], rows[-1], source_row(1, "merged")])
@@ -168,17 +172,29 @@ class EnrichmentTests(unittest.TestCase):
             response(status=404), response(pull(2, True)), response(user(10)),
             KeyboardInterrupt(),
         ]
-        with self.assertLogs("api_enrichment", level="WARNING"):
+        with self.assertLogs(level="INFO"):
             with self.assertRaises(KeyboardInterrupt):
                 run_enrichment(self.session, TOKEN, self.source, 42, requested)
         reserve = next(self.output.glob(".enrichment-checkpoints/*/reserve-*.parquet"))
         self.assertEqual(pl.read_parquet(reserve)["pr_id"].to_list(), [replacement])
-        self.assertFalse(list(self.output.glob("*_enriched_*")))
+        self.assert_no_exports()
+        log, = self.output.glob("*_enriched_*.log")
+        before_resume = log.read_text(encoding="utf-8")
+        self.assertRegex(before_resume, r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z INFO")
+        self.assertIn("Enrichment interrupted", before_resume)
+        self.assertIn("HTTP 404", before_resume)
         self.session.get.reset_mock()
         self.session.get.side_effect = [
             response(pull(replacement, False)), response({"state": "closed", "closed_by": None}),
         ]
-        _, parquet, report_path = run_enrichment(self.session, TOKEN, self.source, 42, requested)
+        with self.assertLogs(level="INFO"):
+            _, parquet, report_path = run_enrichment(self.session, TOKEN, self.source, 42, requested)
+        self.assertEqual(list(self.output.glob("*_enriched_*.log")), [log])
+        after_resume = log.read_text(encoding="utf-8")
+        self.assertTrue(after_resume.startswith(before_resume))
+        self.assertIn("Resuming enrichment", after_resume)
+        self.assertIn("Enrichment complete: 2 PRs", after_resume)
+        self.assertNotIn(TOKEN, after_resume)
         self.assertEqual([request.args[0] for request in self.session.get.call_args_list], [
             f"{ROOT}/repos/example/project/pulls/{replacement}",
             f"{ROOT}/repos/example/project/issues/{replacement}",
@@ -201,7 +217,7 @@ class EnrichmentTests(unittest.TestCase):
         with self.assertLogs("api_enrichment", level="WARNING"):
             with self.assertRaisesRegex(ValueError, "Requested 1 distinct closed PRs.*0"):
                 run_enrichment(self.session, TOKEN, self.source, 42, {"closed": 1, "merged": 1})
-        self.assertFalse(list(self.output.glob("*_enriched_*")))
+        self.assert_no_exports()
         status = next(self.output.glob(".enrichment-checkpoints/*/status.json"))
         self.assertEqual(json.loads(status.read_text(encoding="utf-8"))["remaining"],
                          {"closed": 1, "merged": 0})
@@ -215,7 +231,7 @@ class EnrichmentTests(unittest.TestCase):
         self.session.get.assert_not_called()
         with self.assertRaisesRegex(IntegrityError, "missing or invalid PR ID"):
             run_enrichment(self.session, TOKEN, self.source, 42, requested)
-        self.assertFalse(list(self.output.glob("*_enriched_*")))
+        self.assert_no_exports()
 
     def test_replaces_mismatched_pr_without_copying_its_data(self):
         self.write_source([source_row(1, "closed"), source_row(2, "merged", True),
@@ -250,7 +266,7 @@ class EnrichmentTests(unittest.TestCase):
         ]
         with self.assertRaises(KeyboardInterrupt):
             run_enrichment(self.session, TOKEN, self.source, 42, requested)
-        self.assertFalse(list(self.output.glob("*_enriched_*")))
+        self.assert_no_exports()
         self.session.get.reset_mock()
         self.session.get.side_effect = [response(user(20))]
         _, parquet, summary = run_enrichment(self.session, TOKEN, self.source, 42, requested)

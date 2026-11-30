@@ -92,6 +92,8 @@ With Python 3.12, installed dependencies, and `GITHUB_TOKEN` already in the envi
 
 Rerun with the same source, sample sizes, and seed to reuse `output/.enrichment-checkpoints/`. A checkpoint binds the sample to the source file's content hash and stores selected replacements, completed lookup stages, and reduced user metadata. The collector requests one resource at a time, waits for GitHub's quota reset or retry delay, and backs off on transient failures. If retries are exhausted, rerunning resumes the same candidate. Final enriched CSV, Parquet, and summary JSON appear once both action targets are met. The summary reports attempted candidates, replacements, and exclusions. It is published last and serves as the completion marker.
 
+Phase 2 saves progress in a run-specific `*_enriched_*.log` file alongside the exports and appends to it when resumed. See the [user guide](sys-doc/data-collection/user-guide.md) for the command to follow the latest log.
+
 GitHub returns current PR text, merge status, and creator metadata. Text may have changed since opening, and a PR may have reopened since the archived terminal event. Phase 2 preserves the historical lifecycle fields and reports current-state discrepancies. `resolved_by_author` and creator metadata are diagnostic data. The initial model uses only title and description.
 
 ### 3. Data Storage
