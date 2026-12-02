@@ -48,6 +48,38 @@ class TestTextCleaning(unittest.TestCase):
         text = "```python\nif True:\n    print('Hello')\n```"
         self.assertEqual(clean_text(text), text)
 
+    def test_control_characters(self):
+        self.assertEqual(clean_text("Fix\x00 bug\x07"), "Fix bug")
+
+    def test_preserve_unicode_symbols(self):
+        text = "Fix café 🚀 — src/api/user.py"
+        self.assertEqual(clean_text(text), text)
+
+    def test_preserve_fenced_code(self):
+        text = "```html\n<!-- meaningful comment -->\n\n\n<div>test</div>\n```"
+        self.assertEqual(clean_text(text), text)
+
+    def test_preserve_inline_code(self):
+        text = "Use `<!-- example -->` in the template"
+        self.assertEqual(clean_text(text), text)
+
+    def test_preserve_indented_code(self):
+        self.assertEqual(clean_text("    print('hello')"), "    print('hello')")
+
+    def test_comment_between_words(self):
+        self.assertEqual(clean_text("Fix<!-- template -->bug"), "Fix bug")
+
+    def test_markdown_hard_break(self):
+        text = "First line  \nSecond line"
+        self.assertEqual(clean_text(text), text)
+
+    def test_whitespace_only(self):
+        self.assertEqual(clean_text("  \n\t"), "")
+
+    def test_idempotence(self):
+        text = "  Fix bug\r\n\n\n<!-- template -->\n`foo()`  "
+        self.assertEqual(clean_text(clean_text(text)), clean_text(text))
+
 
 if __name__ == "__main__":
     unittest.main()
