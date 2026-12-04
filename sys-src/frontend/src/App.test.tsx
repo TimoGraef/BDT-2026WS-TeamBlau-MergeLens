@@ -66,6 +66,85 @@ describe('MergeLens App end-to-end flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/Invalid pull request reference/i);
   });
 
+  it('does not attach a delayed evaluation result to a newly loaded PR', async () => {
+    const user = userEvent.setup();
+    let releaseEvaluation: (() => void) | undefined;
+    const delayedEvaluation = new Promise<Response>((resolve) => {
+      releaseEvaluation = () =>
+        resolve(
+          new Response(
+            JSON.stringify({
+              predicted_class: 'merged',
+              merge_probability: 0.91,
+              model_version: 'test-model',
+              latency_ms: 12,
+            }),
+            { status: 200 },
+          ),
+        );
+    });
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 1,
+            number: 1,
+            title: 'PR A',
+            body: 'First pull request',
+            state: 'open',
+            draft: false,
+            html_url: 'https://github.com/acme/repo/pull/1',
+            created_at: '2026-11-22T12:00:00Z',
+            updated_at: '2026-11-23T12:00:00Z',
+            user: { login: 'author-a' },
+            labels: [],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockImplementationOnce(() => delayedEvaluation)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 2,
+            number: 2,
+            title: 'PR B',
+            body: 'Second pull request',
+            state: 'open',
+            draft: false,
+            html_url: 'https://github.com/acme/repo/pull/2',
+            created_at: '2026-11-22T12:00:00Z',
+            updated_at: '2026-11-23T12:00:00Z',
+            user: { login: 'author-b' },
+            labels: [],
+          }),
+          { status: 200 },
+        ),
+      );
+
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Connection Settings/i }));
+    await user.selectOptions(screen.getByLabelText(/Inference Mode/i), 'live');
+
+    const input = screen.getByLabelText(/Pull Request URL or Shorthand/i);
+    await user.type(input, 'acme/repo#1');
+    await user.click(screen.getByRole('button', { name: /Load PR/i }));
+    expect(await screen.findByRole('heading', { name: 'PR A' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Evaluate PR/i }));
+    await user.clear(input);
+    await user.type(input, 'acme/repo#2');
+    await user.click(screen.getByRole('button', { name: /Load PR/i }));
+    expect(await screen.findByRole('heading', { name: 'PR B' })).toBeInTheDocument();
+
+    releaseEvaluation?.();
+
+    expect(await screen.findByRole('button', { name: /acme\/repo#1/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('predicted-outcome')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PR B' })).toBeInTheDocument();
+  });
+
   it('allows switching to Live Inference Mode in settings and surfaces backend errors', async () => {
     const user = userEvent.setup();
 

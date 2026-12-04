@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ComparePanel } from './components/ComparePanel';
 import { EvaluationHistory } from './components/EvaluationHistory';
 import { Header } from './components/Header';
@@ -31,6 +31,7 @@ import type {
 import { buildPullRequestKey } from './utils/formatters';
 
 export function App() {
+  const evaluationRequestId = useRef(0);
   const [inferenceMode, setInferenceMode] = useState<InferenceMode>(DEFAULT_INFERENCE_MODE);
   const [inferenceApiUrl, setInferenceApiUrl] = useState(DEFAULT_INFERENCE_API_URL);
   const [githubToken, setGithubToken] = useState('');
@@ -112,6 +113,7 @@ export function App() {
   };
 
   const handleLoadPullRequest = async (input: string) => {
+    evaluationRequestId.current += 1;
     setLoadError(null);
     setInferenceError(null);
     setIsLoadingPr(true);
@@ -159,22 +161,30 @@ export function App() {
     if (!activePr) {
       return;
     }
+    const requestId = ++evaluationRequestId.current;
+    const evaluatedPr = activePr;
     setInferenceError(null);
     setIsEvaluating(true);
     try {
       const result = await evaluatePullRequest(
-        { title: activePr.title, description: activePr.description },
+        { title: evaluatedPr.title, description: evaluatedPr.description },
         { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
       );
-      setPrediction(result);
-      upsertHistory(activePr, result);
+      if (requestId === evaluationRequestId.current) {
+        setPrediction(result);
+      }
+      upsertHistory(evaluatedPr, result);
     } catch (error) {
-      setPrediction(null);
-      setInferenceError(
-        error instanceof Error ? error.message : 'Failed to evaluate pull request.',
-      );
+      if (requestId === evaluationRequestId.current) {
+        setPrediction(null);
+        setInferenceError(
+          error instanceof Error ? error.message : 'Failed to evaluate pull request.',
+        );
+      }
     } finally {
-      setIsEvaluating(false);
+      if (requestId === evaluationRequestId.current) {
+        setIsEvaluating(false);
+      }
     }
   };
 

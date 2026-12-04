@@ -59,7 +59,7 @@ export function PredictionPanel({
               </div>
               <div className="class-breakdown">
                 <span className="breakdown-pill breakdown-pill--positive">
-                  Merged: {formatProbability(result.mergeProbability)}
+                  P(merged): {formatProbability(result.mergeProbability)}
                 </span>
                 <span className="breakdown-pill breakdown-pill--negative">
                   Closed: {formatProbability(result.closedProbability)}
@@ -85,7 +85,7 @@ export function PredictionPanel({
               </dd>
             </div>
             <div className="metadata-item">
-              <dt>Inference Latency</dt>
+              <dt>{result.mode === 'live' ? 'Model/API Latency' : 'Local Demo Latency'}</dt>
               <dd>{formatLatency(result.latencyMs)}</dd>
             </div>
           </dl>

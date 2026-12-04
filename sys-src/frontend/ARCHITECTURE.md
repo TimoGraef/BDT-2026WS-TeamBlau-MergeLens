@@ -32,6 +32,8 @@ GitHub REST API ──► githubApi.ts ──► App.tsx (state) ──► infer
 | `src/components/EvaluationHistory.tsx` | Filterable, score-ranked session triage queue. |
 | `src/App.tsx` | Connects services and components; holds session state in memory. |
 
+`App.tsx` assigns each evaluation a request id. Loading another PR invalidates the active id, so a delayed response for PR A may still enter the session history for PR A but can never overwrite the prediction panel after PR B has been loaded.
+
 ## 2. Backend Integration Contract (for ML / FastAPI Team)
 
 To connect the real fine-tuned model, no frontend rewrite is needed. Set `VITE_INFERENCE_MODE=live` and `VITE_INFERENCE_API_URL=http://localhost:8000` (or switch to **Live Inference API** in Connection Settings).
@@ -55,6 +57,8 @@ To connect the real fine-tuned model, no frontend rewrite is needed. Set `VITE_I
   }
   ```
   *(The frontend also accepts `prediction`/`label` (`0`/`1`/`"merged"`/`"closed"`) and `probability`/`score` as fallback field names.)*
+
+The displayed score is always **P(merged)**. `latency_ms` is labeled **Model/API Latency** in Live mode; when the backend omits it, the frontend falls back to measured browser-to-API round-trip time. Demo mode is explicitly labeled **Local Demo Placeholder** and reports local heuristic execution latency, not real model latency.
 
 ### Optional Endpoint: `GET /health`
 
