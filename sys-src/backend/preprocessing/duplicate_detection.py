@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 import polars as pl
+from tqdm import tqdm
 from datasketch import MinHash, MinHashLSH
 
 
@@ -45,7 +46,7 @@ def jaccard(left, right):
     return len(left & right) / len(left | right) if left or right else 1.0
 
 
-def detect_duplicates(data: pl.DataFrame, config=DuplicateDetectionConfig()):
+def detect_duplicates(data: pl.DataFrame, config=DuplicateDetectionConfig(), *, progress=False):
     """Return prepared records and counts; group IDs must not be model features.
 
     Input must already be filtered and text-cleaned. Short exact matches are
@@ -95,7 +96,7 @@ def detect_duplicates(data: pl.DataFrame, config=DuplicateDetectionConfig()):
     index = MinHashLSH(threshold=config.similarity_threshold,
                        num_perm=config.num_perm)
     sets = {}
-    for i, key in enumerate(keys):
+    for i, key in enumerate(tqdm(keys, desc="Near-duplicate search", unit="text", disable=not progress, leave=False)):
         tokens = words(key)
         if len(tokens) < config.min_words:
             continue
