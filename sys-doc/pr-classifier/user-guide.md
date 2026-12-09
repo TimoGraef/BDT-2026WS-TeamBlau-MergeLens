@@ -1,0 +1,105 @@
+# MergeLens PR classifier
+
+Phase 1 predicts historical merge outcomes from pre-tokenized PR titles and
+descriptions. Phase 2 tests whether seven author features improve the baseline.
+Classes are `0` (closed without merging) and `1` (merged).
+
+## Prepared input
+
+Standalone runs use one prepared Parquet snapshot. This local adapter supports
+development while the shared interface is coordinated with the preprocessing
+and database branches. Tests use synthetic tokenized records.
+
+| Column | Prepared value |
+|---|---|
+| `pr_id` | Stable, non-null PR identifier |
+| `dataset_split` | `train`, `validation`, or `test` |
+| `merged` | Known terminal outcome, Boolean or integer 0/1. Handle unknown outcomes upstream. |
+| `input_ids` | Integer token IDs for `[CLS] title [SEP] description [SEP]` |
+| `attention_mask` | Matching Boolean or integer 0/1 list |
+
+Use the tokenizer for the selected ModernBERT-base revision. The module checks
+token IDs, special tokens, masks, and context length. It accepts unpadded or
+right-padded rows and pads each batch to its longest sequence.
+
+Include all three splits in the same immutable snapshot for training and
+evaluation. The module checks its hash and rejects PRs that cross splits.
+Record when text and metadata were captured. Later GitHub API values can differ
+from the values when the PR opened.
+
+**Phase 2 feature order**
+
+`user_followers`, `user_following`, `user_public_repos`, `user_public_gists`,
+`user_has_bio`, `user_has_public_email`, `account_age_days`.
+
+The five numerical fields must be finite and nonnegative. The module applies
+`log1p` and standardizes using the training split’s mean and population standard
+deviation (scale 1 for constant fields). It keeps the Boolean fields as 0/1.
+Fusion rejects missing values. Resolve them upstream per the preprocessing policy.
+
+## Train and evaluate with Docker
+
+Save the snapshot as `sys-src/backend/pr-classifier/input/prepared.parquet` and
+run from `sys-src/`.
+
+```sh
+docker compose build pr-classifier
+docker compose run --rm pr-classifier phase1 --dataset input/prepared.parquet --output output/phase1
+docker compose run --rm pr-classifier phase2 --dataset input/prepared.parquet --phase1 output/phase1 --output output/phase2
+docker compose run --rm pr-classifier evaluate --dataset input/prepared.parquet --phase1 output/phase1 --phase2 output/phase2 --output output/comparison.json
+docker compose run --rm --entrypoint python pr-classifier -m unittest -v
+```
+
+Phase 1 downloads the weights and tokenizer into the Compose cache on first
+use. Checkpoints and reports go to the host’s `output/`. Use a new checkpoint
+directory for each run.
+
+For local development with Python 3.12, install `requirements.txt` in the
+module directory. Use `python train.py` with the same subcommands and
+`python -m unittest -v` for tests. See `--help` for batch size, learning rate,
+weight decay, epochs, seed, and device. Phase 1 also accepts the model ID,
+revision, and `--unfrozen-layers`. Phase 2 accepts hidden sizes and dropout.
+
+Compose defaults to CPU. Native runs use CUDA automatically when PyTorch and
+the hardware support it. For an NVIDIA container, run from `sys-src/` in a
+POSIX shell.
+
+```sh
+docker build --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128 -t mergelens-pr-classifier:cuda backend/pr-classifier
+docker run --rm --gpus all -e HF_HOME=/model-cache \
+  -v "$PWD/backend/pr-classifier/input:/app/input:ro" \
+  -v "$PWD/backend/pr-classifier/output:/app/output" \
+  -v sys-src_classifier-model-cache:/model-cache \
+  mergelens-pr-classifier:cuda phase1 --device cuda --dataset input/prepared.parquet --output output/phase1
+```
+
+## Training and checkpoints
+
+- **Phase 1** trains the last two Transformer layers, classification projection,
+  and final linear layer by default. The official ModernBERT sequence classifier
+  keeps the embeddings, first 20 layers, and final encoder normalization frozen.
+- **Phase 2** freezes the entire Phase-1 model in evaluation mode with gradients
+  disabled. It uses the 768 values after masked mean pooling and the learned
+  projection, immediately before the final linear layer. Only the fusion head
+  trains (775 → 128 → 32 → 2, GELU, 0.2 dropout after the first GELU).
+
+Both phases use AdamW and cross-entropy on raw logits. Checkpoint selection uses
+validation macro-F1, with validation loss as the first tie-breaker.
+
+Checkpoints contain `text/` (configuration and weights), `tokenizer/`, and
+`run.json` (settings, validation history, and dataset hash). Phase 2 copies the
+Phase-1 text model and tokenizer, then adds `fusion.safetensors` and the fitted
+author transforms in `run.json`. The resulting checkpoint is self-contained.
+
+`evaluate` verifies checkpoint provenance and compares both models on the same
+test rows. Its JSON reports accuracy, macro-F1, ROC-AUC, per-class precision,
+recall and F1, and confusion matrices in class order 0, 1. ROC-AUC is null when
+the test split contains a single class.
+
+## Inference
+
+Load either checkpoint once with `Predictor(checkpoint_dir, device="cpu")`
+from `pr_classifier.py`. Call `predict(records)` with a batch of mappings
+containing `input_ids` and `attention_mask`, plus the seven raw author fields
+for fusion. Use the saved tokenizer and the same tokenization conventions.
+Each result contains `prediction` and `probabilities` in class order 0, 1.
