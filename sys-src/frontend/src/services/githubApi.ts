@@ -1,4 +1,5 @@
 import type {
+  ContributorMetadata,
   OpenPullRequestSummary,
   PullRequestRecord,
   PullRequestReference,
@@ -42,6 +43,42 @@ interface GitHubPullResponse {
     avatar_url?: string;
   } | null;
   labels?: Array<{ name?: string }>;
+}
+
+interface GitHubUserResponse {
+  followers: number;
+  following: number;
+  public_repos: number;
+  public_gists: number;
+  bio: string | null;
+  email: string | null;
+  created_at: string;
+}
+
+async function fetchContributorMetadata(
+  login: string,
+  prCreatedAt: string,
+  baseUrl: string,
+  headers: HeadersInit,
+  fetchFn: typeof fetch,
+): Promise<ContributorMetadata | null> {
+  try {
+    const response = await fetchFn(`${baseUrl}/users/${encodeURIComponent(login)}`, { headers });
+    if (!response.ok) return null;
+    const user = (await response.json()) as GitHubUserResponse;
+    const ageMs = Date.parse(prCreatedAt) - Date.parse(user.created_at);
+    return {
+      followers: user.followers,
+      following: user.following,
+      publicRepos: user.public_repos,
+      publicGists: user.public_gists,
+      hasBio: Boolean(user.bio?.trim()),
+      hasPublicEmail: Boolean(user.email?.trim()),
+      accountAgeDays: Number.isFinite(ageMs) && ageMs >= 0 ? Math.floor(ageMs / 86_400_000) : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function parsePullRequestInput(input: string): PullRequestReference {
@@ -155,6 +192,16 @@ export async function fetchPullRequest(
   }
 
   const data = (await response.json()) as GitHubPullResponse;
+  const authorLogin = data.user?.login;
+  const contributorMetadata = authorLogin
+    ? await fetchContributorMetadata(
+        authorLogin,
+        data.created_at,
+        baseUrl,
+        buildHeaders(options?.token),
+        fetchFn,
+      )
+    : null;
   return {
     id: data.id,
     owner: ref.owner,
@@ -164,8 +211,9 @@ export async function fetchPullRequest(
     description: data.body ?? '',
     state: mapPullState(data),
     draft: Boolean(data.draft),
-    authorLogin: data.user?.login ?? 'unknown',
+    authorLogin: authorLogin ?? 'unknown',
     authorAvatarUrl: data.user?.avatar_url ?? null,
+    contributorMetadata,
     htmlUrl: data.html_url,
     createdAt: data.created_at,
     updatedAt: data.updated_at,

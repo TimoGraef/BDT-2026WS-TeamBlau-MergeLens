@@ -6,6 +6,16 @@ export interface PullRequestReference {
   number: number;
 }
 
+export interface ContributorMetadata {
+  followers: number;
+  following: number;
+  publicRepos: number;
+  publicGists: number;
+  hasBio: boolean;
+  hasPublicEmail: boolean;
+  accountAgeDays: number | null;
+}
+
 export interface PullRequestRecord {
   id: number;
   owner: string;
@@ -17,6 +27,7 @@ export interface PullRequestRecord {
   draft: boolean;
   authorLogin: string;
   authorAvatarUrl: string | null;
+  contributorMetadata?: ContributorMetadata | null;
   htmlUrl: string;
   createdAt: string;
   updatedAt: string;

@@ -103,6 +103,7 @@ describe('MergeLens App end-to-end flow', () => {
           { status: 200 },
         ),
       )
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }))
       .mockImplementationOnce(() => delayedEvaluation)
       .mockResolvedValueOnce(
         new Response(
@@ -121,7 +122,8 @@ describe('MergeLens App end-to-end flow', () => {
           }),
           { status: 200 },
         ),
-      );
+      )
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }));
 
     render(<App />);
     await user.click(screen.getByRole('button', { name: /Connection Settings/i }));

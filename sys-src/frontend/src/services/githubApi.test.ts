@@ -49,27 +49,45 @@ describe('githubApi parsing', () => {
 });
 
 describe('githubApi network requests', () => {
-  it('fetches and normalizes a pull request payload', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          id: 501,
-          number: 12,
-          title: 'feat(ui): add triage view',
-          body: 'Implements PR inspection. Fixes #5.',
-          state: 'closed',
-          merged: true,
-          merged_at: '2026-11-10T10:00:00Z',
-          draft: false,
-          html_url: 'https://github.com/team/repo/pull/12',
-          created_at: '2026-11-08T10:00:00Z',
-          updated_at: '2026-11-10T10:00:00Z',
-          user: { login: 'alice', avatar_url: 'https://example.com/a.png' },
-          labels: [{ name: 'feature' }, { name: 'frontend' }],
-        }),
-        { status: 200 },
-      ),
-    );
+  it('fetches a pull request and its author profile metadata', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith('/users/alice')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              followers: 42,
+              following: 7,
+              public_repos: 12,
+              public_gists: 2,
+              bio: 'Maintainer',
+              email: null,
+              created_at: '2020-11-08T10:00:00Z',
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 501,
+            number: 12,
+            title: 'feat(ui): add triage view',
+            body: 'Implements PR inspection. Fixes #5.',
+            state: 'closed',
+            merged: true,
+            merged_at: '2026-11-10T10:00:00Z',
+            draft: false,
+            html_url: 'https://github.com/team/repo/pull/12',
+            created_at: '2026-11-08T10:00:00Z',
+            updated_at: '2026-11-10T10:00:00Z',
+            user: { login: 'alice', avatar_url: 'https://example.com/a.png' },
+            labels: [{ name: 'feature' }, { name: 'frontend' }],
+          }),
+          { status: 200 },
+        ),
+      );
+    });
 
     const record = await fetchPullRequest(
       { owner: 'team', repo: 'repo', number: 12 },
@@ -87,6 +105,19 @@ describe('githubApi network requests', () => {
     expect(record.state).toBe('merged');
     expect(record.authorLogin).toBe('alice');
     expect(record.labels).toEqual(['feature', 'frontend']);
+    expect(record.contributorMetadata).toEqual({
+      followers: 42,
+      following: 7,
+      publicRepos: 12,
+      publicGists: 2,
+      hasBio: true,
+      hasPublicEmail: false,
+      accountAgeDays: 2191,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.github.com/users/alice',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }) }),
+    );
   });
 
   it('surfaces actionable errors for 404, 403 rate limit, 401, and network failures', async () => {
