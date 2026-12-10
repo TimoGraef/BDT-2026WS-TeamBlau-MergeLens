@@ -71,8 +71,10 @@ Respect technologies explicitly selected for the current task and established mo
 - Prefer clear, maintainable, idiomatic code, cohesive modules and descriptive names. Follow existing conventions in the affected component; avoid unrelated refactoring, speculative abstractions and unnecessary dependencies.
 - Comment sparingly. Add comments when intent, non-obvious behavior, assumptions or constraints cannot be understood directly from the code. Do not narrate self-explanatory statements or add redundant function comments. Document public interfaces where useful.
 - Keep changes scoped to the issue or explicit request. Preserve unrelated developer changes. Ask before destructive operations, large unrelated migrations or changes that break shared interfaces.
-- Add or update appropriate tests for changed behavior, including representative samples, edge cases and failure paths. Use existing test tooling when available; do not introduce a project-wide framework without justification.
+- **MUST:** Use a test-driven workflow for behavior changes: first add or update a focused test that fails for the intended reason, then implement the smallest change that makes it pass. For a defect, reproduce it with a failing regression test before fixing it. Pure documentation or formatting changes are exempt.
+- Add or update the smallest appropriate test layers for the change: unit tests for pure logic, component tests for frontend behavior, HTTP contract/integration tests for service boundaries, and a browser end-to-end test for critical user flows when the required infrastructure is available. Include representative samples, edge cases and failure paths. Use existing test tooling when available; do not introduce a project-wide framework without justification.
 - Run relevant checks and builds when possible. Report actual results, failures and checks not run; never claim verification that did not occur. Avoid launching expensive training, bulk downloads or large API jobs without agreement; use small representative samples for routine validation.
+- Treat generated code as untrusted until reviewed. Every contributor must understand and be able to explain the code they commit, its tests, interfaces, failure modes and architectural impact. Do not commit unexplained agent output or perform mass reformatting unrelated to the task.
 
 ## 7. Git and GitHub workflow
 
@@ -82,6 +84,7 @@ Follow the branching and contribution guidelines in `README.md`.
 - Recommended commit formats: `feature(scope): <description>` and `bugfix(scope): <description>`. Suggested scopes include `database`, `frontend` and `backend`; use a meaningful scope and concise description. This format is recommended, not a mandatory commit gate.
 - Avoid direct pushes to `main`. Integrate completed work through pull requests and seek review before merging whenever possible.
 - **MUST:** Integrate branches using non-fast-forward merges (`git merge --no-ff`) to preserve merge commits and branch history required for GitInspector analysis. On GitHub, select **Create a merge commit**. Do not use fast-forward, squash or rebase merges for branch integration.
+- **MUST:** Before committing, verify the Git author is the responsible contributor's real OTH identity. Do not amend, re-author or rewrite another contributor's commits.
 - Use `.github/ISSUE_TEMPLATE/feature.md` for feature/task issues and `.github/ISSUE_TEMPLATE/bug_report.md` for bugs. Include concrete objectives, open implementation questions and verifiable acceptance criteria where relevant. Follow an existing PR template if one is introduced; do not assume one currently exists.
 - Do not stage, commit, push, create/switch branches, open/merge PRs or mutate remote issues unless requested or explicitly authorized. Never force-push, rewrite history, discard unrelated changes or expose credentials without appropriate explicit authorization; never commit secrets or personal agent preferences.
 

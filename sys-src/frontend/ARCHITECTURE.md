@@ -19,7 +19,7 @@ GitHub REST API ──► githubApi.ts ──► App.tsx (state) ──► infer
 | File | Responsibility |
 | :--- | :--- |
 | `src/types/pr.ts` | TypeScript interfaces for PR records, inference requests/responses, and session history. |
-| `src/services/githubApi.ts` | Parses GitHub PR URLs/shorthands and fetches PR data or open PR lists from GitHub's REST API. Handles 401/403/404/429 and network errors. |
+| `src/services/githubApi.ts` | Parses GitHub PR URLs/shorthands, fetches PR data or open PR lists, and enriches a loaded PR with nullable public author-profile metadata. A profile lookup failure does not block the PR workflow. |
 | `src/services/inferenceApi.ts` | Sends `{ title, description }` to `POST /predict`, checks `GET /health`, and provides a clearly labeled local Demo Mode (`mock`) while the backend is in progress. |
 | `src/utils/formatters.ts` | Pure formatting helpers (probabilities, labels, dates, latency, word counts). |
 | `src/components/Header.tsx` | Top bar with Live/Demo badge and collapsible Connection Settings (API URL, Health Test, in-memory GitHub token). |
@@ -28,7 +28,7 @@ GitHub REST API ──► githubApi.ts ──► App.tsx (state) ──► infer
 | `src/components/PrPreviewCard.tsx` | Displays retrieved PR metadata, text-only scope notice, empty/historical PR warnings, and a **Description / Model JSON** toggle. |
 | `src/components/PredictionPanel.tsx` | Displays the predicted class, `ProbabilityGauge` (SVG), model version, measured latency, and the mandatory non-authority disclaimer. |
 | `src/components/ProbabilityGauge.tsx` | Pure SVG semicircle gauge driven by `strokeDashoffset`. |
-| `src/components/MergeLens3DCanvas.tsx` | Dependency-free real-time 3D canvas sphere (Fibonacci points + rotation matrix + perspective projection) reflecting the active prediction and orbiting session PRs. |
+| `src/components/MergeLens3DCanvas.tsx` | Dependency-free 3D canvas visualization reflecting the active prediction and evaluated session PRs. It is presentational and does not influence inference. |
 | `src/components/EvaluationHistory.tsx` | Filterable, score-ranked session triage queue. |
 | `src/App.tsx` | Connects services and components; holds session state in memory. |
 
@@ -59,6 +59,8 @@ To connect the real fine-tuned model, no frontend rewrite is needed. Set `VITE_I
   *(The frontend also accepts `prediction`/`label` (`0`/`1`/`"merged"`/`"closed"`) and `probability`/`score` as fallback field names.)*
 
 The displayed score is always **P(merged)**. `latency_ms` is labeled **Model/API Latency** in Live mode; when the backend omits it, the frontend falls back to measured browser-to-API round-trip time. Demo mode is explicitly labeled **Local Demo Placeholder** and reports local heuristic execution latency, not real model latency.
+
+The frontend currently retrieves nullable public contributor metadata for display and future experiments, but deliberately sends only `title` and `description` to `/predict`. This preserves the model-independent API boundary and the text-only MVP baseline. Adding metadata to a future model must be evaluated as a separate extension and must not silently change the baseline contract.
 
 ### Optional Endpoint: `GET /health`
 
