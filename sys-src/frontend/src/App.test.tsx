@@ -251,18 +251,11 @@ describe('MergeLens App end-to-end flow', () => {
     expect(screen.getByText(/"title": "feat\(core\): add streaming batch support"/)).toBeInTheDocument();
   });
 
-  it('runs the one-click Demo Showcase and opens the side-by-side comparison', async () => {
-    const user = userEvent.setup();
+  it('keeps the primary header focused on inference status and connection settings', () => {
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Run Demo Showcase/i }));
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Side-by-side PR comparison/i)).toBeInTheDocument();
-    });
-
-    expect(screen.getByText(/5 orbiting PRs/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Close Compare/i }));
-    expect(screen.queryByLabelText(/Side-by-side PR comparison/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('inference-mode-badge')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connection Settings/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Run Demo Showcase/i })).not.toBeInTheDocument();
   });
 });

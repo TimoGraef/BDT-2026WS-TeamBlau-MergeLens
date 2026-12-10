@@ -15,8 +15,6 @@ interface HeaderProps {
   isCheckingHealth: boolean;
   onCheckHealth: () => Promise<void>;
   activeStep: 1 | 2 | 3;
-  isRunningShowcase: boolean;
-  onRunShowcase: () => Promise<void>;
 }
 
 const STEPS = [
@@ -38,8 +36,6 @@ export function Header({
   isCheckingHealth,
   onCheckHealth,
   activeStep,
-  isRunningShowcase,
-  onRunShowcase,
 }: HeaderProps) {
   return (
     <header className="app-header">
@@ -79,15 +75,6 @@ export function Header({
         </nav>
 
         <div className="header-controls">
-          <button
-            type="button"
-            className="btn btn-primary btn-showcase"
-            disabled={isRunningShowcase}
-            onClick={() => void onRunShowcase()}
-          >
-            {isRunningShowcase ? 'Running Showcase...' : 'Run Demo Showcase'}
-          </button>
-
           <span
             className={`mode-pill ${inferenceMode === 'live' ? 'mode-pill--live' : 'mode-pill--mock'}`}
             data-testid="inference-mode-badge"

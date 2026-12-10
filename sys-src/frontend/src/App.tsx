@@ -7,7 +7,6 @@ import { PredictionPanel } from './components/PredictionPanel';
 import { PrLoaderForm } from './components/PrLoaderForm';
 import { PrPreviewCard } from './components/PrPreviewCard';
 import { SessionAnalyticsBar } from './components/SessionAnalyticsBar';
-import { DEMO_SHOWCASE_PRS } from './data/demoPullRequests';
 import {
   fetchOpenPullRequests,
   fetchPullRequest,
@@ -51,7 +50,6 @@ export function App() {
   const [isLoadingPr, setIsLoadingPr] = useState(false);
   const [isLoadingOpenPrs, setIsLoadingOpenPrs] = useState(false);
   const [isEvaluating, setIsEvaluating] = useState(false);
-  const [isRunningShowcase, setIsRunningShowcase] = useState(false);
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -75,42 +73,6 @@ export function App() {
     }
   };
 
-  const handleRunShowcase = async () => {
-    setLoadError(null);
-    setInferenceError(null);
-    setIsRunningShowcase(true);
-
-    try {
-      const evaluatedEntries: EvaluationHistoryEntry[] = [];
-      for (const sample of DEMO_SHOWCASE_PRS) {
-        const result = await evaluatePullRequest(
-          { title: sample.title, description: sample.description },
-          { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
-        );
-        const key = buildPullRequestKey(sample);
-        evaluatedEntries.push({ key, pr: sample, result });
-        setActivePr(sample);
-        setPrediction(result);
-        upsertHistory(sample, result);
-      }
-
-      // Highlight the highest-scoring PR and auto-compare best vs. lowest for demo impact
-      const ranked = [...evaluatedEntries].sort(
-        (a, b) => b.result.mergeProbability - a.result.mergeProbability,
-      );
-      if (ranked.length >= 2) {
-        setActivePr(ranked[0].pr);
-        setPrediction(ranked[0].result);
-        setCompareKeys([ranked[0].key, ranked[ranked.length - 1].key]);
-      }
-    } catch (error) {
-      setInferenceError(
-        error instanceof Error ? error.message : 'Showcase evaluation failed.',
-      );
-    } finally {
-      setIsRunningShowcase(false);
-    }
-  };
 
   const handleLoadPullRequest = async (input: string) => {
     evaluationRequestId.current += 1;
@@ -266,8 +228,6 @@ export function App() {
         isCheckingHealth={isCheckingHealth}
         onCheckHealth={handleCheckHealth}
         activeStep={activeStep}
-        isRunningShowcase={isRunningShowcase}
-        onRunShowcase={handleRunShowcase}
       />
 
       <SessionAnalyticsBar entries={history} />
@@ -297,7 +257,7 @@ export function App() {
 
           <PrPreviewCard
             pr={activePr}
-            isEvaluating={isEvaluating || Boolean(batchProgress) || isRunningShowcase}
+            isEvaluating={isEvaluating || Boolean(batchProgress)}
             onEvaluate={handleEvaluate}
           />
 
