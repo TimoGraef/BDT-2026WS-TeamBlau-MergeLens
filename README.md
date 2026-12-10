@@ -135,6 +135,17 @@ The planned frontend allows a repository maintainer to evaluate PRs through the 
 
 A **probability score** is currently planned as part of the model output, although the exact presentation may change during development.
 
+#### Run the inference dummy locally
+
+From the repository root, run `docker compose -f sys-src/docker-compose.yml up --build inference`. The API is available at `http://localhost:8000`. Set `INFERENCE_PORT` to change the host port or `INFERENCE_CORS_ORIGINS` to supply a comma-separated list of browser origins. The defaults cover the frontend on localhost ports 3000 and 5173.
+
+- `POST /predict` accepts a JSON object with `title` and `description`. The title must be nonblank, and the description may be empty. It returns a random `merge_probability` from 0 to 1, the corresponding `predicted_class` (`merged` or `closed_without_merge`), `model_version` (`dummy-random-v1`), and `latency_ms`.
+- `GET /health` returns the service status and model version.
+
+For additional contributor features, the request also accepts optional `user_followers`, `user_following`, `user_public_repos`, `user_public_gists`, `user_has_bio`, `user_has_public_email`, and `account_age_days`. Missing values may be omitted or set to `null`. Calculate account age in completed days from account creation to PR opening. The dummy validates these fields and returns a random score. The verified `merged` field belongs to the training dataset as the target label.
+
+For browser integration, set the frontend to Live Inference and point it at the published API URL. Set the same URL at build time to make it the frontend default. The random score is for integration testing. With the API running, execute `python sys-src/backend/inference/test_http_contract.py` to verify the HTTP contract. Set `INFERENCE_TEST_URL` to use a different URL or to enable these integration tests during `unittest discover`.
+
 **Optional extension, if time permits:** GitHub login could enable maintainers to see a list of open PRs in a repository, select a PR, review its title and description, and request a model evaluation directly from that view.
 
 ## Testing and Evaluation
