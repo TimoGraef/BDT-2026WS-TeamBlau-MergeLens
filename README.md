@@ -52,7 +52,7 @@ The raw data is filtered to retain relevant PR-related events and remove unneces
 
 The label represents the historical merge outcome. Confirmed merges are positive examples, and confirmed closures without a merge are negative examples. The outcome is a proxy learning signal and does not establish technical quality or the reason for closure.
 
-For a quick start covering both phases, see the [data collection user guide](sys-doc/data-collection/user-guide.md).
+For a quick start covering both phases, see the [data collection user guide](sys-doc/backend/data-collection/user-guide.md).
 
 #### Run Phase 1 locally
 
@@ -92,7 +92,7 @@ With Python 3.12, installed dependencies, and `GITHUB_TOKEN` already in the envi
 
 Rerun with the same source, sample sizes, and seed to reuse `output/.enrichment-checkpoints/`. A checkpoint binds the sample to the source file's content hash and stores selected replacements, completed lookup stages, and reduced user metadata. The collector requests one resource at a time, waits for GitHub's quota reset or retry delay, and backs off on transient failures. If retries are exhausted, rerunning resumes the same candidate. Final enriched CSV, Parquet, and summary JSON appear once both action targets are met. The summary reports attempted candidates, replacements, and exclusions. It is published last and serves as the completion marker.
 
-Phase 2 saves progress in a run-specific log file alongside the exports and appends to it when resumed. See the [user guide](sys-doc/data-collection/user-guide.md) for the author filter, filename format, and command to follow the latest log.
+Phase 2 saves progress in a run-specific log file alongside the exports and appends to it when resumed. See the [user guide](sys-doc/backend/data-collection/user-guide.md) for the author filter, filename format, and command to follow the latest log.
 
 GitHub returns current PR text, merge status, and creator metadata. Text may have changed since opening, and a PR may have reopened since the archived terminal event. Phase 2 preserves the historical lifecycle fields and reports current-state discrepancies. `resolved_by_author` and creator metadata are diagnostic data. The initial model uses only title and description.
 
@@ -102,16 +102,12 @@ The extracted and filtered records are stored in a **database**. The **preproces
 
 ### 4. Data Preprocessing
 
-Records are prepared for use as model inputs. The planned preprocessing tasks include:
-
-1. Clean and normalize textual data.
-2. Remove irrelevant or unusable records.
-3. Standardize the extracted information into a consistent format, accounting for differences between individual PR templates and descriptions.
-4. Restrict the training text to **English-language** entries, as currently planned.
-5. Split the dataset into **training, validation, and test sets**.
-6. Store the resulting preprocessed datasets in the database for fine-tuning and evaluation.
-
-**This stage prepares data; it does not train a model.**
+The standalone preprocessing CLI reads the enriched Phase 2 Parquet export.
+It cleans PR text, filters unusable and confidently non-English records,
+prepares author metadata, and writes balanced training, validation, and test
+splits with a statistics report. The integrated workflow calls for storing the
+prepared dataset in the database. See the
+[preprocessing user guide](sys-doc/backend/preprocessing/user-guide.md).
 
 ### 5. LLM Fine-Tuning
 
@@ -156,14 +152,10 @@ A **probability score** is currently planned as part of the model output, althou
 
 #### Run the inference dummy locally
 
-From the repository root, run `docker compose -f sys-src/docker-compose.yml up --build inference`. The API is available at `http://localhost:8000`. Set `INFERENCE_PORT` to change the host port or `INFERENCE_CORS_ORIGINS` to supply a comma-separated list of browser origins. The defaults cover the frontend on localhost ports 3000 and 5173.
-
-- `POST /predict` accepts a JSON object with `title` and `description`. The title must be nonblank, and the description may be empty. It returns a random `merge_probability` from 0 to 1, the corresponding `predicted_class` (`merged` or `closed_without_merge`), `model_version` (`dummy-random-v1`), and `latency_ms`.
-- `GET /health` returns the service status and model version.
-
-For additional contributor features, the request also accepts optional `user_followers`, `user_following`, `user_public_repos`, `user_public_gists`, `user_has_bio`, `user_has_public_email`, and `account_age_days`. Missing values may be omitted or set to `null`. Calculate account age in completed days from account creation to PR opening. The dummy validates these fields and returns a random score. The verified `merged` field belongs to the training dataset as the target label.
-
-For browser integration, set the frontend to Live Inference and point it at the published API URL. Set the same URL at build time to make it the frontend default. The random score is for integration testing. With the API running, execute `python sys-src/backend/inference/test_http_contract.py` to verify the HTTP contract. Set `INFERENCE_TEST_URL` to use a different URL or to enable these integration tests during `unittest discover`.
+From the repository root, run `docker compose -f sys-src/docker-compose.yml up --build inference`.
+The API is available at `http://localhost:8000` and returns random scores for
+integration testing. The [inference user guide](sys-doc/backend/inference/user-guide.md)
+covers requests, frontend setup, and the HTTP contract tests.
 
 **Optional extension, if time permits:** GitHub login could enable maintainers to see a list of open PRs in a repository, select a PR, review its title and description, and request a model evaluation directly from that view.
 
@@ -220,7 +212,8 @@ Suggested scopes include `database`, `frontend`, and `backend`.
 
 ## Project Status
 
-The standalone collector implements GH Archive extraction and sampled GitHub API enrichment.
+The standalone collector implements GH Archive extraction and sampled GitHub API
+enrichment. The preprocessing CLI consumes its enriched Parquet export.
 The classifier module supports standalone training, evaluation, and inference
-from prepared token sequences. Integration with database and preprocessing work
-from the other feature branches is a separate step.
+from prepared token sequences. Model-specific tokenization bridges the
+preprocessing output and classifier input.
