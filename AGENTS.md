@@ -90,7 +90,7 @@ Follow the branching and contribution guidelines in `README.md`.
 
 ## 8. Documentation maintenance and task reporting
 
-Update the English [data collection user guide](sys-doc/data-collection/user-guide.md) as part of a data collection change only if that change affects how users set up, configure, run, or resume either phase, or how they use the resulting outputs.
+Update the English [data collection user guide](sys-doc/backend/data-collection/user-guide.md) as part of a data collection change only if that change affects how users set up, configure, run, or resume either phase, or how they use the resulting outputs.
 
 Keep the README, relevant architecture documentation, module instructions and this file consistent with approved changes. Update affected documentation as part of the same task when behavior, interfaces, deployment or architecture changes make it inaccurate. If an approved architectural change invalidates an instruction here, update the affected instruction and explicitly report the change. Do not silently weaken project rules, change the MVP, promote proposals to accepted decisions or revise the scientific objective to match an accidental implementation. Ask before altering binding requirements or the conflict-resolution policy.
 
