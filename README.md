@@ -122,7 +122,26 @@ This is the **model training stage**. An existing pretrained **large language mo
 - Establishing the required GPU resources.
 - Saving the fine-tuned model for inference.
 
-The specific model, compute configuration, and fine-tuning method remain open design decisions.
+The [PR classifier module](sys-doc/backend/pr-classifier/user-guide.md) uses ModernBERT-base.
+Phase 1 fine-tunes the text-only baseline. By default, the final two of
+ModernBERT's 22 Transformer layers (layers 21 and 22) and the classification
+head are trainable. The encoder layer count is configurable via
+`--unfrozen-layers`. Phase 2 trains a separate fusion head
+on the frozen Phase-1 text representations and seven author features. The two
+checkpoints can be compared on the same held-out split. The guide covers the
+prepared input contract, Docker commands, evaluation, and inference.
+
+```mermaid
+flowchart TD
+    T["Tokenized PR title and description"] --> E["ModernBERT-base · 22 layers"]
+    E --> R["Text representation · 768 features"]
+    R -->|Phase 1| B["Text classifier · 768 → 2"]
+    B --> O1["2 class logits"]
+    R -->|Phase 2 · frozen Phase-1 text model| C["Concatenate · 775 features"]
+    M["7 author features"] --> C
+    C --> F["Fusion MLP · 775 → 128 → 32 → 2"]
+    F --> O2["2 class logits"]
+```
 
 ### 6. Frontend and Inference
 
@@ -194,11 +213,14 @@ Suggested scopes include `database`, `frontend`, and `backend`.
 - Whether additional user-related data will be included, such as account age, commit history, or stars.
 - Database system and schema.
 - Text preprocessing rules and procedures.
-- Base model, fine-tuning method, and compute environment.
+- Target compute environment for larger training runs.
 - Evaluation metrics and training/validation/test split.
 - API framework, frontend technology, and deployment.
 - Docker container boundaries and integration approach.
 
 ## Project Status
 
-The standalone collector implements GH Archive extraction and sampled GitHub API enrichment. The rest of this README describes the intended project workflow.
+The standalone collector implements GH Archive extraction and sampled GitHub API enrichment.
+The classifier module supports standalone training, evaluation, and inference
+from prepared token sequences. Integration with database and preprocessing work
+from the other feature branches is a separate step.

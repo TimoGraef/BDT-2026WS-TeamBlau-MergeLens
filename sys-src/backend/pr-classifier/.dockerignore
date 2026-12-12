@@ -1,0 +1,7 @@
+*
+!*.py
+!requirements.txt
+!Dockerfile
+!test/
+test/**
+!test/*.py
