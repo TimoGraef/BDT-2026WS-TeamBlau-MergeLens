@@ -122,7 +122,7 @@ This is the **model training stage**. An existing pretrained **large language mo
 - Establishing the required GPU resources.
 - Saving the fine-tuned model for inference.
 
-The [PR classifier module](sys-doc/pr-classifier/user-guide.md) uses ModernBERT-base.
+The [PR classifier module](sys-doc/backend/pr-classifier/user-guide.md) uses ModernBERT-base.
 Phase 1 fine-tunes the text-only baseline. By default, the final two of
 ModernBERT's 22 Transformer layers (layers 21 and 22) and the classification
 head are trainable. The encoder layer count is configurable via

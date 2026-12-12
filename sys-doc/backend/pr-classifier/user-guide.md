@@ -47,7 +47,7 @@ docker compose build pr-classifier
 docker compose run --rm pr-classifier phase1 --dataset input/prepared.parquet --output output/phase1
 docker compose run --rm pr-classifier phase2 --dataset input/prepared.parquet --phase1 output/phase1 --output output/phase2
 docker compose run --rm pr-classifier evaluate --dataset input/prepared.parquet --phase1 output/phase1 --phase2 output/phase2 --output output/comparison.json
-docker compose run --rm --entrypoint python pr-classifier -m unittest -v
+docker compose run --rm --entrypoint python pr-classifier -m unittest discover -s test -v
 ```
 
 Phase 1 downloads the weights and tokenizer into the Compose cache on first
@@ -56,9 +56,10 @@ directory for each run.
 
 For local development with Python 3.12, install `requirements.txt` in the
 module directory. Use `python train.py` with the same subcommands and
-`python -m unittest -v` for tests. See `--help` for batch size, learning rate,
-weight decay, epochs, seed, and device. Phase 1 also accepts the model ID,
-revision, and `--unfrozen-layers`. Phase 2 accepts hidden sizes and dropout.
+`python -m unittest discover -s test -v` for tests. See `--help` for batch size,
+learning rate, weight decay, epochs, seed, and device. Phase 1 also accepts
+the model ID, revision, and `--unfrozen-layers`. Phase 2 accepts hidden sizes and
+dropout.
 
 Compose defaults to CPU. Native runs use CUDA automatically when PyTorch and
 the hardware support it. For an NVIDIA container, run from `sys-src/` in a
@@ -100,6 +101,7 @@ the test split contains a single class.
 
 Load either checkpoint once with `Predictor(checkpoint_dir, device="cpu")`
 from `pr_classifier.py`. Call `predict(records)` with a batch of mappings
-containing `input_ids` and `attention_mask`, plus the seven raw author fields
-for fusion. Use the saved tokenizer and the same tokenization conventions.
-Each result contains `prediction` and `probabilities` in class order 0, 1.
+containing `input_ids` and `attention_mask`. The caller tokenizes raw PR text
+using the tokenizer saved with the checkpoint and the same conventions as the
+training data. For fusion, add the seven raw author fields to each record.
+Results contain `prediction` and `probabilities` in class order 0, 1.

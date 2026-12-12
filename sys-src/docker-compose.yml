@@ -13,9 +13,6 @@ services:
       - ./backend/pr-classifier/output:/app/output
       - classifier-model-cache:/model-cache
 
-volumes:
-  classifier-model-cache:
-
   frontend:
     build:
       context: ./frontend
@@ -40,4 +37,7 @@ volumes:
       interval: 5s
       timeout: 3s
       retries: 5
+
+volumes:
+  classifier-model-cache:
 

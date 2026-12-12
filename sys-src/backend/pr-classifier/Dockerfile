@@ -8,5 +8,6 @@ RUN pip install --no-cache-dir --index-url "$TORCH_INDEX_URL" "$(sed -n '/^torch
     && pip install --no-cache-dir -r requirements.txt
 
 COPY *.py ./
+COPY test/*.py ./test/
 
 ENTRYPOINT ["python", "-u", "train.py"]
