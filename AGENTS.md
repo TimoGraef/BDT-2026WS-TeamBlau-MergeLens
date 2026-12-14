@@ -90,7 +90,16 @@ Follow the branching and contribution guidelines in `README.md`.
 
 ## 8. Documentation maintenance and task reporting
 
-`sys-doc/REQUIREMENTS.md` and `sys-doc/ARCHITECTURE.md` are the canonical system-level requirements and architecture documents once merged. Keep affected sections consistent and traceable when approved changes alter requirements, boundaries, contracts, persistence responsibilities or dependency directions. Preserve requirement IDs and editable Mermaid sources; do not replace diagrams with image-only documentation. Update only the document sections affected by a change rather than requiring unrelated documentation churn.
+### Canonical documentation and strict problem/solution separation
+
+`sys-doc/REQUIREMENTS.md` and `sys-doc/ARCHITECTURE.md` are the canonical system-level requirements and architecture documents once merged.
+
+- **MUST:** After every significant feature realization or structural change, review both documents and update every affected section in the same commit and pull request. Keep the documents mutually consistent and preserve traceability between accepted requirements and their architectural realization.
+- **Problem space — `sys-doc/REQUIREMENTS.md`:** Describes **what** the system must achieve and **why**, including functional and non-functional requirements, business rules, domain constraints and acceptance criteria. It **MUST remain implementation- and technology-agnostic**. Do not prescribe libraries, frameworks, parsers, UI widgets, internal packages, components, interfaces, deployment topology or other solution choices here.
+- **Solution space — `sys-doc/ARCHITECTURE.md`:** Describes **how** accepted requirements are realized, including C4 diagrams, architectural decisions, concrete technologies, integrations, data models, dependency laws, interfaces and component status.
+- **MUST NOT:** Mix the two spaces. Do not prescribe technical solutions in `REQUIREMENTS.md`. Do not introduce, strengthen or change business, product or research requirements implicitly through `ARCHITECTURE.md`; establish such behavior in `REQUIREMENTS.md` with a stable requirement ID first.
+
+Preserve requirement IDs and editable Mermaid sources; do not replace diagrams with image-only documentation. Update only the sections affected by a change rather than creating unrelated documentation churn.
 
 Update the English [data collection user guide](sys-doc/backend/data-collection/user-guide.md) as part of a data collection change only if that change affects how users set up, configure, run, or resume either phase, or how they use the resulting outputs.
 

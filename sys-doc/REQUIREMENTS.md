@@ -4,11 +4,11 @@
 
 **Scope:** Problem space only
 
-**Last reviewed:** 2026-12-13
+**Last reviewed:** 2026-12-14
 
 **Repository baseline:** audited `main` commit `d29e06b`
 
-This document defines what MergeLens must achieve and why. It intentionally avoids implementation technologies, container layouts, libraries, internal packages and deployment choices. Those belong in [ARCHITECTURE.md](ARCHITECTURE.md). Section 8 records delivery status only so that implemented standalone work is not mistaken for an integrated product capability.
+This document defines what MergeLens must achieve and why. It intentionally avoids implementation technologies, component layouts, libraries, internal packages, interfaces and deployment choices. Those belong in [ARCHITECTURE.md](ARCHITECTURE.md). Section 8 summarizes satisfaction by requirement ID so that implemented standalone work is not mistaken for an integrated product capability.
 
 ## 1. Purpose
 
@@ -93,7 +93,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | `FR-PREP-03` | The system shall create disjoint training, validation and test partitions while isolating each exact- or near-duplicate group. | No pull-request identity or identified duplicate group occurs in more than one partition. The chosen ratios and any balancing policy are recorded with the run. |
 | `FR-PREP-04` | The system shall preserve nullable candidate metadata independently of the text-only baseline. | Missing values remain explicitly missing after preprocessing. |
 | `FR-PREP-05` | The system shall persist prepared datasets and their configuration. | A training run can identify the exact prepared dataset and split definition used. |
-| `FR-PREP-06` | The system shall produce or derive the title-and-description representation required by baseline training and prediction. | The same documented text ordering, tokenizer/version and truncation rules can be applied to prepared rows and online requests. |
+| `FR-PREP-06` | The system shall produce or derive the title-and-description representation required by baseline training and prediction. | The same documented input transformation and representation rules can be applied to prepared records and interactive requests. |
 
 ### 5.3 Training and evaluation
 
@@ -102,7 +102,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | `FR-ML-01` | The system shall train a binary classifier using pull-request title and description as the MVP predictive inputs. | The baseline training input contains no contributor, outcome-derived, source-code or patch features. |
 | `FR-ML-02` | The system shall evaluate generalization on a held-out test partition not used for fitting or model selection. | Test results are produced only after model selection and refer to a recorded model version. |
 | `FR-ML-03` | The system shall report class-sensitive evaluation evidence. | At minimum, per-class precision, recall and F1 plus a confusion matrix are available. |
-| `FR-ML-04` | The system shall preserve the trained model and all information required for consistent prediction. | The exported artifact identifies its model version, preprocessing assumptions and tokenizer/input contract. |
+| `FR-ML-04` | The system shall preserve the trained model and all information required for consistent prediction. | The preserved model identifies its version, preprocessing assumptions and input-representation contract. |
 | `FR-ML-05` | If the separate seven-feature metadata experiment is conducted, it shall be evaluated against the text-only baseline without replacing it. | Results state incremental predictive effect and discuss completeness, bias, privacy and scientific suitability; the experiment remains outside MVP acceptance. |
 
 ### 5.4 Interactive triage
@@ -124,7 +124,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
 | `NFR-COR-01` | Results shall remain correctly associated under asynchronous interaction. | The delayed-response regression scenario passes automatically. |
-| `NFR-REP-01` | Builds and tests shall be reproducible from committed dependency declarations. | Clean automated environments can install and run the applicable frontend and backend verification commands; the frontend additionally produces a production build. |
+| `NFR-REP-01` | Builds and tests shall be reproducible from committed dependency declarations. | Clean automated environments can install dependencies, run the applicable automated verification and build every deliverable component. |
 | `NFR-REP-02` | Data and model experiments shall be traceable. | Dataset, split, configuration, model version and metrics can be connected to one run. |
 | `NFR-LOC-01` | The deliverable system shall support local execution. | Required components can be started without mandatory external cloud infrastructure. |
 | `NFR-INT-01` | Component interfaces shall use explicit, validated contracts. | Invalid or unexpected request fields are rejected rather than silently accepted. |
@@ -147,7 +147,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 6. The trained baseline returns a class, `P(merged)`, model version and latency.
 7. The interface displays the execution mode and non-authority disclaimer.
 
-A deterministic browser heuristic or random HTTP response may support demonstrations and contract testing, but does not satisfy this scenario.
+A deterministic heuristic or random placeholder result may support demonstrations and contract testing, but does not satisfy this scenario.
 
 ### `AC-02` — Optional profile data unavailable
 
@@ -169,11 +169,11 @@ A deterministic browser heuristic or random HTTP response may support demonstrat
 2. The system rejects it with a validation response.
 3. No prediction is presented as successful.
 
-### `AC-05` — Reproducible frontend verification
+### `AC-05` — Reproducible component verification
 
-1. A pull request changes the frontend or its workflow.
+1. A pull request changes a deliverable component or its workflow.
 2. Automated verification installs locked dependencies.
-3. Type checking, automated tests and the production build run.
+3. The applicable static checks, automated tests and deliverable build run.
 4. The pull request receives a visible pass or fail result.
 
 ### `AC-06` — Duplicate-group partition isolation
@@ -183,35 +183,31 @@ A deterministic browser heuristic or random HTTP response may support demonstrat
 3. Every retained member of that group appears in only one partition.
 4. An automated invariant check fails if a group crosses partitions.
 
-### `AC-07` — Baseline artifact-to-service consistency
+### `AC-07` — Baseline prediction consistency
 
-1. A completed text-baseline artifact and its tokenizer/input contract are selected.
-2. A raw title-and-description request is submitted through the live interface.
-3. The service uses that artifact rather than a heuristic or random generator.
-4. The response identifies the artifact version and produces the same class probabilities as direct predictor execution for the same transformed input, within declared numeric tolerance.
+1. A completed text-baseline model and its input-representation contract are selected.
+2. A title-and-description request is submitted through the deployed prediction path.
+3. The selected trained model is used rather than a heuristic or random generator.
+4. The response identifies the model version and is consistent with the model's recorded prediction behavior for the same transformed input, within declared numeric tolerance.
 
-## 8. Delivery status against audited main
+## 8. Requirement satisfaction against audited main
 
-The vocabulary and component evidence are detailed in [ARCHITECTURE.md](ARCHITECTURE.md). The following prevents completed modules from being mistaken for completed end-to-end acceptance.
+Detailed technologies, components, interfaces and implementation evidence belong in [ARCHITECTURE.md](ARCHITECTURE.md). This summary prevents partial realization from being mistaken for end-to-end acceptance without importing solution-space detail into this specification.
 
-| Capability | Status on audited `main` `d29e06b` | Requirement implication |
+| Requirement group | Satisfaction on audited `main` `d29e06b` | Remaining requirement gap |
 |---|---|---|
-| Historical collection, enrichment and local persistence | `IMPLEMENTED-STANDALONE` | Substantial evidence for `FR-DATA-*`; not connected automatically to later stages. |
-| Cleaning, language handling, duplicate grouping and group-aware partitions | `IMPLEMENTED-STANDALONE` | Implements much of `FR-PREP-*` and `AC-06`. |
-| Exact 80/10/10 equal-class split | Current implementation/scientific choice | Recorded behavior, not a binding requirement pending confirmation. |
-| Self-resolved and unknown-resolver exclusions | Current configurable implementation/scientific choice | Recorded behavior, not a binding requirement pending confirmation. |
-| Title-and-description ModernBERT training, evaluation, checkpoint and offline predictor | `IMPLEMENTED-STANDALONE` | Implements much of `FR-ML-01`–`FR-ML-04`; preprocessing does not yet create its token columns. |
-| Seven-feature metadata fusion | `IMPLEMENTED-STANDALONE` research code | Outside MVP; needs complete metadata and scientific suitability evidence for `FR-ML-05`. |
-| Frontend PR loading, UI state, demo evaluation and live HTTP client | `INTEGRATED` with `PLACEHOLDER/MOCK` prediction | Supports UI/contract requirements but not `FR-UI-09`, `AC-01` or `AC-07`. |
-| FastAPI `/health` and `/predict` | `INTEGRATED` contract with random `PLACEHOLDER/MOCK` predictor | Validates transport and schema, not trained-model behavior. |
-| Preprocessing text-to-tokenized-classifier bridge | `PLANNED/GAP` | `FR-PREP-06` remains unsatisfied end to end. |
-| Trained checkpoint-to-HTTP inference bridge | `PLANNED/GAP` | `FR-UI-09`, `AC-01` and `AC-07` remain unsatisfied. |
-| PostgreSQL/database | Open architecture decision; not implemented | No requirement mandates a database. Current file persistence may satisfy persistence needs. |
-| Backend CI workflow | `PLANNED/GAP` | Backend suites exist, but repository automation currently covers only the frontend. |
+| `FR-DATA-01`–`FR-DATA-05` | Substantially satisfied in standalone workflows | Automatic continuity into later stages is not established. |
+| `FR-PREP-01`–`FR-PREP-05`, `AC-06` | Substantially satisfied in standalone workflows | Final scientific policies identified in Section 10 remain open. |
+| `FR-PREP-06` | Partially satisfied | One consistent representation path is not yet demonstrated from prepared records through interactive prediction. |
+| `FR-ML-01`–`FR-ML-04` | Substantially satisfied for standalone training, evaluation and prediction | End-to-end use by the interactive path is not established. |
+| `FR-ML-05` | Experimental implementation evidence exists | Complete-data policy, scientific suitability and comparative evidence remain open. |
+| `FR-UI-01`–`FR-UI-08` | Substantially satisfied, including placeholder-backed evaluation | Placeholder behavior is not trained-model evidence. |
+| `FR-UI-09`, `AC-01`, `AC-07` | Not satisfied end to end | The deployed prediction path does not yet apply the recorded trained baseline. |
+| `NFR-REP-01` | Partially satisfied | Automated verification does not yet cover every deliverable component. |
 
 ## 9. Traceability convention
 
-Each future feature or structural PR should reference affected requirement IDs. [ARCHITECTURE.md](ARCHITECTURE.md) maps these requirements to containers and components. Tests and run evidence should retain the same identifiers where practical. Status claims must use `IMPLEMENTED-STANDALONE`, `INTEGRATED`, `PLACEHOLDER/MOCK` or `PLANNED/GAP` consistently.
+Each future feature or structural PR should reference affected requirement IDs. [ARCHITECTURE.md](ARCHITECTURE.md) maps these requirements to their architectural realization and implementation evidence. Tests and run evidence should retain the same identifiers where practical. Status claims must use `IMPLEMENTED-STANDALONE`, `INTEGRATED`, `PLACEHOLDER/MOCK` or `PLANNED/GAP` consistently.
 
 ## 10. Open requirement decisions
 
@@ -223,4 +219,4 @@ Each future feature or structural PR should reference affected requirement IDs. 
 - Missing-metadata handling and suitability criteria for the separate seven-feature experiment.
 - Required retention period for datasets, run manifests and model artifacts.
 
-Database use is an open **architecture** decision, not a requirement. The persistence requirement should be satisfied by the simplest traceable mechanism that meets the accepted retention, reproducibility and operational needs.
+Database use is not a requirement. The accepted persistence, retention, reproducibility and operational needs determine whether the architecture requires one.

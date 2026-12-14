@@ -4,7 +4,7 @@
 
 **Scope:** Solution space
 
-**Last reviewed:** 2026-12-13
+**Last reviewed:** 2026-12-14
 
 **Repository baseline:** audited `main` commit `d29e06b`
 
@@ -16,8 +16,8 @@ This document describes how MergeLens realizes the requirements in [REQUIREMENTS
 2. Preserve a stable model-independent prediction boundary between frontend and inference service.
 3. Keep the text-only baseline reproducible before evaluating contributor metadata as an extension.
 4. Treat model artifacts, datasets, configurations and metrics as versioned evidence.
-5. Prefer locally reproducible containerized components with explicit configuration.
-6. Reject invalid interface data instead of silently coercing it.
+5. Use locally reproducible containerized components with explicit configuration as the current realization of `NFR-LOC-01` and `NFR-REP-01`; containerization is an architecture decision, not a system requirement.
+6. Realize `NFR-INT-01` by rejecting invalid interface data instead of silently coercing it.
 7. Distinguish a component that works alone from a path that is connected end to end.
 8. Keep diagrams synchronized with structural changes in the same pull request.
 
@@ -138,7 +138,7 @@ The frontend retrieves nullable public contributor metadata for display, but `ev
 }
 ```
 
-The FastAPI request model also accepts seven optional contributor fields so the boundary can evolve without breaking clients. Neither current runtime path uses a trained classifier:
+As a provisional realization related to the separate `FR-ML-05` experiment, the FastAPI request model also accepts seven optional contributor fields so the boundary can evolve without breaking clients. This is a current contract decision, not an MVP product requirement. Neither current runtime path uses a trained classifier:
 
 - default `VITE_INFERENCE_MODE=mock`: deterministic `local-demo-heuristic-v0 (placeholder)` in the browser;
 - optional live mode: HTTP `dummy-random-v1`, whose score is generated with `random()`.
@@ -149,7 +149,7 @@ Normal prediction never trains a model.
 
 Data collection and enrichment persist local CSV, Parquet and JSON outputs. Preprocessing reads an enriched Parquet snapshot and writes a 12-column model-independent Parquet dataset plus JSON statistics. The classifier instead requires `input_ids` and `attention_mask` representing `[CLS] title [SEP] description [SEP]`. The tokenizer adapter that adds those columns is not implemented in the preprocessing path.
 
-Phase 2 classifier support is implemented and tested, but it rejects incomplete metadata. Its seven required fields are `user_followers`, `user_following`, `user_public_repos`, `user_public_gists`, `user_has_bio`, `user_has_public_email` and `account_age_days`. Preprocessing deliberately preserves metadata nulls, so the population policy needed to create scientifically suitable Phase 2 input remains open.
+Phase 2 classifier support is implemented and tested, but it rejects incomplete metadata. The current Phase 2 implementation expects `user_followers`, `user_following`, `user_public_repos`, `user_public_gists`, `user_has_bio`, `user_has_public_email` and `account_age_days`. Preprocessing deliberately preserves metadata nulls, so the population policy needed to create scientifically suitable Phase 2 input remains open.
 
 ## 5. C4 Level 3 — Frontend and online-inference components
 
@@ -292,7 +292,7 @@ flowchart TB
 
 ### 8.1 GitHub integration
 
-The frontend uses GitHub's pull-request and public-user endpoints. GitHub authentication is optional configuration. Tokens remain in memory and must not be committed. Profile-enrichment failure is isolated from pull-request retrieval, and unknown profile values remain nullable.
+The frontend uses GitHub's pull-request and public-user endpoints. GitHub authentication is optional configuration. To realize `NFR-PRV-01`, the current frontend keeps tokens in memory and excludes them from committed artifacts. Profile-enrichment failure is isolated from pull-request retrieval, and unknown profile values remain nullable.
 
 The offline enrichment CLI uses `GITHUB_TOKEN`, local resumable JSON checkpoints and API caches. Resolver-based exclusions are implemented as configurable collection/enrichment behavior, but the product policy for including or excluding author-resolved and unknown-resolver records remains an open requirement decision.
 
@@ -312,7 +312,7 @@ Current Pydantic request fields:
 | `user_has_public_email` | nullable boolean | accepted by API; not sent by current frontend prediction client |
 | `account_age_days` | nullable bounded integer | accepted by API; not sent by current frontend prediction client |
 
-Extra fields are forbidden and strict type validation is enabled. `description` is required but may be empty.
+In the current HTTP realization of `NFR-INT-01`, extra fields are forbidden and strict type validation is enabled. `description` is required by this interface contract but may be empty.
 
 ### 8.3 Prediction response
 
@@ -331,7 +331,7 @@ Canonical response:
 
 ### 8.4 Classifier prepared-data and artifact contract
 
-The classifier reads one Parquet snapshot containing all three partitions. Required columns are `pr_id`, `dataset_split`, `input_ids`, `attention_mask` and `merged`; Phase 2 additionally requires all seven metadata fields with no nulls. Token records must encode `[CLS] title [SEP] description [SEP]`, fit the configured ModernBERT context and use valid right padding.
+The classifier reads one Parquet snapshot containing all three partitions. The current classifier adapter contract expects `pr_id`, `dataset_split`, `input_ids`, `attention_mask` and `merged`; Phase 2 additionally expects all seven metadata fields with no nulls. The current ModernBERT representation encodes `[CLS] title [SEP] description [SEP]`, fits the configured context and uses right padding.
 
 Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also contains `fusion.safetensors` and fitted metadata scaling in `run.json`. The implementation verifies phase, representation, dataset hash and Phase 1 model provenance. These checkpoint mechanics are exercised by backend tests; no production-trained checkpoint is committed as the HTTP runtime model.
 
@@ -340,11 +340,11 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
 1. Acquisition associates historical events, writes local snapshots and records collection metrics.
 2. Optional API enrichment refreshes labels/profile fields and records resumable local checkpoints.
 3. Preprocessing transforms model-independent records, preserves nullable metadata, identifies duplicates and creates group-aware balanced partitions.
-4. A missing adapter must tokenize cleaned title/description into the classifier's prepared-data contract.
+4. To satisfy `FR-PREP-06` with the current classifier, the missing adapter would transform cleaned title/description into the classifier's prepared-data contract.
 5. Training consumes tokenized prepared partitions and writes self-contained Phase 1 or Phase 2 checkpoints.
-6. A missing inference adapter must load a checkpoint and apply its tokenizer/feature policy to raw HTTP requests.
-7. The held-out test partition is not used for fitting or model selection.
-8. Outcome-derived information and retrospective leakage are excluded from predictive input.
+6. To satisfy `FR-UI-09` with the current classifier, the missing inference adapter would load a checkpoint and apply its representation policy to raw HTTP requests.
+7. The held-out test partition is not used for fitting or model selection, as required by `FR-ML-02`.
+8. Outcome-derived information and retrospective leakage are excluded from predictive input, as required by `BR-06`.
 
 Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Database use is not implemented and remains an open architecture decision, not an existing dependency. Exact balancing policy, resolver exclusions and metadata-null handling are implemented in configurable module behavior but remain open as binding product/research policy unless explicitly adopted in requirements.
 
@@ -388,9 +388,9 @@ Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Datab
 | Explicit strict HTTP contract | Accepted | Prevents silent schema drift between frontend and model service. |
 | Nullable contributor metadata in the broader contract | Provisional | Supports separate Phase 2 evaluation without claiming it belongs in the baseline. |
 | Local file persistence as current implementation | Current fact | Collection, preprocessing and training use Parquet/CSV/JSON/checkpoint files. |
-| Database use | Open | No database module exists; introduce one only with a documented need and contract. |
-| Preprocessing-to-token bridge | Open gap | Required to make model-independent prepared text consumable by the classifier. |
-| Trained checkpoint-to-HTTP bridge | Open gap | Required before live mode can represent trained model inference. |
+| Database use | Open | No database module exists. If selected later, its need and interfaces should be recorded as an architecture decision. |
+| Preprocessing-to-token bridge | Open gap | Required by the current ModernBERT realization to satisfy `FR-PREP-06`. |
+| Trained checkpoint-to-HTTP bridge | Open gap | Required by the current classifier realization to satisfy `FR-UI-09`. |
 | Class balancing policy | Open | Code currently enforces equal classes and 80/10/10 partitions, but binding scientific policy is not settled. |
 | Resolver exclusion policy | Open | Enrichment supports author-resolver filtering; the product/research inclusion rule is not settled. |
 | Metadata-null policy for Phase 2 | Open | Preprocessing preserves nulls while fusion rejects them; imputation/exclusion policy needs evidence and approval. |
