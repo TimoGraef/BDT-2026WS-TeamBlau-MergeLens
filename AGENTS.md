@@ -90,19 +90,25 @@ Follow the branching and contribution guidelines in `README.md`.
 
 ## 8. Documentation maintenance and task reporting
 
-### Canonical documentation and strict problem/solution separation
-
-`sys-doc/REQUIREMENTS.md` and `sys-doc/ARCHITECTURE.md` are the canonical system-level requirements and architecture documents once merged.
-
-- **MUST:** After every significant feature realization or structural change, review both documents and update every affected section in the same commit and pull request. Keep the documents mutually consistent and preserve traceability between accepted requirements and their architectural realization.
-- **Problem space — `sys-doc/REQUIREMENTS.md`:** Describes **what** the system must achieve and **why**, including functional and non-functional requirements, business rules, domain constraints and acceptance criteria. It **MUST remain implementation- and technology-agnostic**. Do not prescribe libraries, frameworks, parsers, UI widgets, internal packages, components, interfaces, deployment topology or other solution choices here.
-- **Solution space — `sys-doc/ARCHITECTURE.md`:** Describes **how** accepted requirements are realized, including C4 diagrams, architectural decisions, concrete technologies, integrations, data models, dependency laws, interfaces and component status.
-- **MUST NOT:** Mix the two spaces. Do not prescribe technical solutions in `REQUIREMENTS.md`. Do not introduce, strengthen or change business, product or research requirements implicitly through `ARCHITECTURE.md`; establish such behavior in `REQUIREMENTS.md` with a stable requirement ID first.
-
-Preserve requirement IDs and editable Mermaid sources; do not replace diagrams with image-only documentation. Update only the sections affected by a change rather than creating unrelated documentation churn.
-
 Update the English [data collection user guide](sys-doc/backend/data-collection/user-guide.md) as part of a data collection change only if that change affects how users set up, configure, run, or resume either phase, or how they use the resulting outputs.
 
-Keep the README, module instructions and this file consistent with approved changes. Update affected documentation as part of the same task when behavior, interfaces, deployment or architecture changes make it inaccurate. If an approved architectural change invalidates an instruction here, update the affected instruction and explicitly report the change. Do not silently weaken project rules, change the MVP, promote proposals to accepted decisions or revise the scientific objective to match an accidental implementation. Ask before altering binding requirements or the conflict-resolution policy.
+Keep the README, relevant architecture documentation, module instructions and this file consistent with approved changes. Update affected documentation as part of the same task when behavior, interfaces, deployment or architecture changes make it inaccurate. If an approved architectural change invalidates an instruction here, update the affected instruction and explicitly report the change. Do not silently weaken project rules, change the MVP, promote proposals to accepted decisions or revise the scientific objective to match an accidental implementation. Ask before altering binding requirements or the conflict-resolution policy.
 
 At completion, briefly report relevant changes, validation results, unresolved issues and any deviations or documentation changes. Clearly distinguish implemented behavior from proposals and assumptions. Keep communication concise; do not produce extensive plans or explanations for straightforward tasks unless requested.
+
+## 9. Documentation Maintenance & Boundaries
+
+After every significant feature realization or structural change, both `sys-doc/REQUIREMENTS.md` and `sys-doc/ARCHITECTURE.md` must be kept up to date in the same commit/PR.
+
+### Strict Separation of Problem Space and Solution Space
+
+Maintain a strict separation between what the system needs to do and how it is built:
+
+- **`sys-doc/REQUIREMENTS.md` (Problem Space):**
+  - Describes **what** the system must achieve and **why**.
+  - Contains functional and non-functional requirements, business rules, domain constraints (e.g., document-access boundaries, 200–1000 WPM bounds, deterministic focus rules), and acceptance criteria.
+  - **Must remain implementation- and technology-agnostic.** Do not reference Kotlin libraries, specific XML/HTML parsers, Compose widgets, `ViewModel`, or internal packages here.
+- **`sys-doc/ARCHITECTURE.md` (Solution Space):**
+  - Describes **how** the system achieves those requirements.
+  - Contains C4 architectural diagrams (Context, Container, Component), architectural decisions, concrete technologies, integrations, data models, dependency laws, and component tracking.
+- **Rule:** Never mix the two. Do not prescribe technical solutions in `REQUIREMENTS.md`, and do not introduce business requirements implicitly through `ARCHITECTURE.md`. Keep both documents consistent and traceable to one another.
