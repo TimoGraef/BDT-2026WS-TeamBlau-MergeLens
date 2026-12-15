@@ -859,4 +859,9 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
+# Environment variables and credentials
+.env
+.env.local
+.env.*.local
+
 # End of https://www.toptal.com/developers/gitignore/api/c,c++,java,perl,ruby,cmake,linux,macos,perl6,csharp,python,windows,powershell
