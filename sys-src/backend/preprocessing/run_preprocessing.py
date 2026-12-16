@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from datetime import datetime, timezone
 
 import polars as pl
 
@@ -12,15 +13,29 @@ from preprocessing_pipeline import PipelineConfig, preprocess_dataset
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--statistics', type=Path, required=True)
+    parser.add_argument('--output-dir', type=Path, help='Generate timestamped Parquet, CSV and JSON files in this directory')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--output-csv', type=Path, help='Optional CSV export of the final dataset')
+    parser.add_argument('--statistics', type=Path)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--no-progress', action='store_true')
     args = parser.parse_args(argv)
-    paths = [p.resolve() for p in (args.input, args.output, args.statistics)]
-    if len(set(paths)) != 3:
-        parser.error('Input, output and statistics must be different files')
-    if args.output.exists() or args.statistics.exists():
+    if args.output_dir is not None:
+        if any(p is not None for p in (args.output, args.output_csv, args.statistics)):
+            parser.error('--output-dir cannot be combined with explicit output paths')
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')
+        args.output = args.output_dir / f'preprocessed_{stamp}.parquet'
+        args.output_csv = args.output_dir / f'preprocessed_{stamp}.csv'
+        args.statistics = args.output_dir / f'preprocessing_statistics_{stamp}.json'
+    elif args.output is None or args.statistics is None:
+        parser.error('Provide --output-dir or both --output and --statistics')
+    outputs = [args.output, args.statistics]
+    if args.output_csv is not None:
+        outputs.append(args.output_csv)
+    paths = [p.resolve() for p in [args.input, *outputs]]
+    if len(set(paths)) != len(paths):
+        parser.error('Input and all output paths must be different files')
+    if any(p.exists() for p in outputs):
         parser.error('Output files already exist; choose new paths')
     if not 0 <= args.seed < 2**32:
         parser.error('Seed must be an unsigned 32-bit integer')
@@ -31,13 +46,17 @@ def main(argv=None):
     print(f'Preprocessing {data.height} records...', flush=True)
     result, report = preprocess_dataset(data, PipelineConfig(seed=args.seed), progress=not args.no_progress)
     report['source'] = {'path': str(args.input.resolve()), 'sha256': digest}
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.statistics.parent.mkdir(parents=True, exist_ok=True)
+    for path in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('xb') as destination:
         result.write_parquet(destination)
     with args.statistics.open('x', encoding='utf-8') as destination:
         json.dump(report, destination, indent=2, allow_nan=False)
         destination.write('\n')
+    if args.output_csv is not None:
+        with args.output_csv.open('xb') as destination:
+            result.write_csv(destination, include_bom=True)
+        print(f'CSV: {args.output_csv}')
     print(f'Retained {result.height} records in {args.output}')
     print(f'Statistics: {args.statistics}')
 
