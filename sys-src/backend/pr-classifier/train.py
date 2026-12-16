@@ -17,7 +17,9 @@ from torch import nn
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer, ModernBertForSequenceClassification
 
-from classifier_data import collate_examples, file_sha256, fit_metadata, prepare_example, read_partitions
+from classifier_data import (
+    collate_examples, complete_metadata_rows, file_sha256, fit_metadata, prepare_example, read_partitions,
+)
 from pr_classifier import (
     MODEL_ID,
     MODEL_OPTIONS,
@@ -142,6 +144,9 @@ def train(args, device):
     records = read_partitions(args.dataset, ("train", "validation"), fusion=fusion)
     scaling = None
     if fusion:
+        excluded_rows = {}
+        for split, split_records in records.items():
+            records[split], excluded_rows[split] = complete_metadata_rows(split_records, split)
         text_model = load_text_model(args.phase1)
         config = text_model.config
         scaling = fit_metadata(records["train"])
@@ -198,6 +203,7 @@ def train(args, device):
         "training": {**training_args, **results},
     }
     if fusion:
+        run["rows_excluded_missing_metadata"] = excluded_rows
         run["metadata"] = scaling
         run["phase1_model_sha256"] = file_sha256(args.output / "text" / "model.safetensors")
         run["pretrained_model"] = baseline["pretrained_model"]
@@ -221,8 +227,14 @@ def evaluate(args, device):
     fusion_hash = file_sha256(args.phase2 / "text" / "model.safetensors")
     if baseline_hash != fusion_hash or baseline_hash != fusion["phase1_model_sha256"]:
         raise ValueError("Phase 2 must use the supplied Phase-1 weights")
-    test = read_partitions(args.dataset, ("test",), fusion=True)["test"]
-    report = {"dataset_sha256": dataset_hash, "test_rows": len(test), "phase1_model_sha256": baseline_hash}
+    test_records = read_partitions(args.dataset, ("test",), fusion=True)["test"]
+    test, excluded_rows = complete_metadata_rows(test_records, "test")
+    report = {
+        "dataset_sha256": dataset_hash,
+        "test_rows": len(test),
+        "test_rows_excluded_missing_metadata": excluded_rows,
+        "phase1_model_sha256": baseline_hash,
+    }
     for checkpoint, run in ((args.phase1, baseline), (args.phase2, fusion)):
         model = load_model(checkpoint, run).to(device)
         config = model.text_model.config if run["phase"] == "phase2" else model.config

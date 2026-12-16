@@ -14,7 +14,10 @@ from torch import nn
 from transformers import ModernBertConfig, ModernBertForSequenceClassification, PreTrainedTokenizerFast
 
 import train
-from classifier_data import METADATA_FIELDS, collate_examples, file_sha256, fit_metadata, prepare_example, read_partitions
+from classifier_data import (
+    METADATA_FIELDS, collate_examples, complete_metadata_rows, file_sha256, fit_metadata, prepare_example,
+    read_partitions,
+)
 from pr_classifier import FusionClassifier, Predictor, configure_text_training, load_model, read_run
 
 
@@ -106,6 +109,11 @@ class PreparedDataTests(unittest.TestCase):
                 prepare_example({**record(), field: None}, small_config(), scaling)
         with self.assertRaisesRegex(ValueError, "PR 1: user_followers is missing"):
             fit_metadata([{**record(), "user_followers": None}])
+
+    def test_complete_metadata_filter_rejects_empty_split(self):
+        incomplete = {**record(split="validation"), "account_age_days": None}
+        with self.assertRaisesRegex(ValueError, "No validation records have complete author metadata"):
+            complete_metadata_rows([incomplete], "validation")
 
 
 class ClassifierTests(unittest.TestCase):
@@ -202,6 +210,11 @@ class WorkflowTests(unittest.TestCase):
                     (("train", 0), ("train", 1), ("validation", 0), ("validation", 1), ("test", 0), ("test", 1))
                 )
             ]
+            rows.extend([
+                {**record(6, "train", 0, followers=100), "account_age_days": None},
+                {**record(7, "validation", 1), "user_has_bio": None},
+                {**record(8, "test", 0), "user_public_gists": None},
+            ])
             pl.DataFrame(rows).write_parquet(dataset)
             common = ["--dataset", str(dataset), "--batch-size", "2", "--device", "cpu"]
             options1 = ["phase1", *common, "--epochs", "2", "--output", str(phase1), "--model-id", str(pretrained)]
@@ -244,8 +257,12 @@ class WorkflowTests(unittest.TestCase):
             run1, run2 = read_run(phase1), read_run(phase2)
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["test_rows"], 2)
+            self.assertEqual(report["test_rows_excluded_missing_metadata"], 1)
             self.assertEqual(run1["dataset_sha256"], run2["dataset_sha256"])
-            self.assertEqual(run1["rows"], {"train": 2, "validation": 2})
+            self.assertEqual(run1["rows"], {"train": 3, "validation": 3})
+            self.assertEqual(run2["rows"], {"train": 2, "validation": 2})
+            self.assertEqual(run2["rows_excluded_missing_metadata"], {"train": 1, "validation": 1})
+            self.assertAlmostEqual(run2["metadata"]["numeric"]["user_followers"]["mean"], math.log(2) / 2)
             selected = max(
                 run1["training"]["history"],
                 key=lambda epoch: (epoch["validation"]["macro_f1"], -epoch["validation"]["loss"]),
