@@ -50,7 +50,51 @@ The raw data is filtered to retain relevant PR-related events and remove unneces
 - **PR description** — the text explaining the proposed change.
 - **PR status/outcome** — whether the pull request was merged or closed without merging, when this can be established.
 
-**Labeling assumption:** For this project, PRs closed without a merge are treated as lower-quality examples, regardless of whether the maintainer or the contributor closed them. This is a project-specific modeling assumption, not proof of the reason a PR was closed. GH Archive does not provide a dedicated `rejected` action. Review feedback such as `changes_requested` is distinct from a final PR outcome. Available fields and payload structures can differ across periods, so extraction rules must be checked against the actual archive records.
+The label represents the historical merge outcome. Confirmed merges are positive examples, and confirmed closures without a merge are negative examples. The outcome is a proxy learning signal and does not establish technical quality or the reason for closure.
+
+For a quick start covering both phases, see the [data collection user guide](sys-doc/backend/data-collection/user-guide.md).
+
+#### Run Phase 1 locally
+
+From `sys-src/backend/data-collection/` in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force output | Out-Null
+docker build -t mergelens-data-collection .
+docker run --rm --mount "type=bind,source=$((Get-Location).Path)/output,target=/app/output" mergelens-data-collection
+```
+
+`run.bat` provides the same workflow on Windows. With Python 3.12 and the module's requirements installed, run `python data_collection.py` directly. The default starts on January 1, 2026 at 00:00 UTC and ends at the start of the current UTC day, exclusive. This uses complete UTC days. Set explicit dates for a smaller run, for example `--start 2026-01-01T00:00:00Z --end 2026-01-01T02:00:00Z`. For `docker run`, place the options after the image name. Phase 1 uses public GH Archive downloads without a GitHub token.
+
+The collector streams one archive at a time and retries transient download failures up to four times, waiting 2, 4, 8 and 16 seconds or longer when the server sends a `Retry-After` header. It saves compact daily checkpoints under `output/.archive-checkpoints-v1/` and matches one group of PR IDs at a time. After an interruption, rerun with the same output directory to reuse finished days and resume from the missing day.
+
+It writes CSV and Parquet for PRs whose opening and terminal events both fall within the interval. The first opening supplies creator and text fields. Missing fields remain null, and bot filtering uses the opening actor's `[bot]` suffix. A later terminal event replaces an earlier one only if it provides stronger evidence, with confirmed merge preferred over confirmed non-merge and unknown status. The exported terminal timestamp and action describe the selected event.
+
+The accompanying `*_summary.json` records the bounds, dataset filenames, outcome and bot counts, pending PRs, malformed records, download retries, and the frequency of each observed action. Retry counts reflect the downloads behind the successful checkpoints, including checkpoints reused from prior runs.
+
+Parquet preserves the typed schema. To read the CSV with the same types in Polars, use `pl.read_csv(path, schema_overrides=SCHEMA)` with `SCHEMA` from `data_collection.py`. Phase 1 exports are development datasets for inspection and later enrichment.
+
+#### Run Phase 2 locally
+
+From `sys-src/backend/data-collection/`, set `GITHUB_TOKEN` in the local `.env` file and choose a Phase 1 Parquet filename in `output/`.
+
+```powershell
+.\run_enrichment.bat --source pull_requests_20260101T000000Z_20261128T000000Z.parquet
+```
+
+With the existing image built, the equivalent Docker command is:
+
+```powershell
+docker run --rm --env-file .env --mount "type=bind,source=$((Get-Location).Path)/output,target=/app/output" --entrypoint python mergelens-data-collection -u api_enrichment.py --source pull_requests_20260101T000000Z_20261128T000000Z.parquet
+```
+
+With Python 3.12, installed dependencies, and `GITHUB_TOKEN` already in the environment, use `python api_enrichment.py --source <filename>.parquet`. The default target is 1,000 enriched records per observed terminal action with seed 42. Set `--closed 1 --merged 1` for a smoke test or `--seed` to choose another sample. Permanently unavailable PRs, PRs whose API response identifies a different PR, and API-verified bots are replaced with unused PRs from the same action group. Missing fields in otherwise successful API responses remain nullable.
+
+Rerun with the same source, sample sizes, and seed to reuse `output/.enrichment-checkpoints/`. A checkpoint binds the sample to the source file's content hash and stores selected replacements, completed lookup stages, and reduced user metadata. The collector requests one resource at a time, waits for GitHub's quota reset or retry delay, and backs off on transient failures. If retries are exhausted, rerunning resumes the same candidate. Final enriched CSV, Parquet, and summary JSON appear once both action targets are met. The summary reports attempted candidates, replacements, and exclusions. It is published last and serves as the completion marker.
+
+Phase 2 saves progress in a run-specific log file alongside the exports and appends to it when resumed. See the [user guide](sys-doc/backend/data-collection/user-guide.md) for the author filter, filename format, and command to follow the latest log.
+
+GitHub returns current PR text, merge status, and creator metadata. Text may have changed since opening, and a PR may have reopened since the archived terminal event. Phase 2 preserves the historical lifecycle fields and reports current-state discrepancies. `resolved_by_author` and creator metadata are diagnostic data. The initial model uses only title and description.
 
 ### 3. Data Storage
 
@@ -58,16 +102,12 @@ The extracted and filtered records are stored in a **database**. The **preproces
 
 ### 4. Data Preprocessing
 
-Records are prepared for use as model inputs. The planned preprocessing tasks include:
-
-1. Clean and normalize textual data.
-2. Remove irrelevant or unusable records.
-3. Standardize the extracted information into a consistent format, accounting for differences between individual PR templates and descriptions.
-4. Restrict the training text to **English-language** entries, as currently planned.
-5. Split the dataset into **training, validation, and test sets**.
-6. Store the resulting preprocessed datasets in the database for fine-tuning and evaluation.
-
-**This stage prepares data; it does not train a model.**
+The standalone preprocessing CLI reads the enriched Phase 2 Parquet export.
+It cleans PR text, filters unusable and confidently non-English records,
+prepares author metadata, and writes balanced training, validation, and test
+splits with a statistics report. The integrated workflow calls for storing the
+prepared dataset in the database. See the
+[preprocessing user guide](sys-doc/backend/preprocessing/user-guide.md).
 
 ### 5. LLM Fine-Tuning
 
@@ -78,7 +118,26 @@ This is the **model training stage**. An existing pretrained **large language mo
 - Establishing the required GPU resources.
 - Saving the fine-tuned model for inference.
 
-The specific model, compute configuration, and fine-tuning method remain open design decisions.
+The [PR classifier module](sys-doc/backend/pr-classifier/user-guide.md) uses ModernBERT-base.
+Phase 1 fine-tunes the text-only baseline. By default, the final two of
+ModernBERT's 22 Transformer layers (layers 21 and 22) and the classification
+head are trainable. The encoder layer count is configurable via
+`--unfrozen-layers`. Phase 2 trains a separate fusion head
+on the frozen Phase-1 text representations and seven author features. The two
+checkpoints can be compared on the same held-out split. The guide covers the
+prepared input contract, Docker commands, evaluation, and inference.
+
+```mermaid
+flowchart TD
+    T["Tokenized PR title and description"] --> E["ModernBERT-base · 22 layers"]
+    E --> R["Text representation · 768 features"]
+    R -->|Phase 1| B["Text classifier · 768 → 2"]
+    B --> O1["2 class logits"]
+    R -->|Phase 2 · frozen Phase-1 text model| C["Concatenate · 775 features"]
+    M["7 author features"] --> C
+    C --> F["Fusion MLP · 775 → 128 → 32 → 2"]
+    F --> O2["2 class logits"]
+```
 
 ### 6. Frontend and Inference
 
@@ -90,6 +149,13 @@ The planned frontend allows a repository maintainer to evaluate PRs through the 
 4. The frontend requests inference through an API and displays the model's prediction.
 
 A **probability score** is currently planned as part of the model output, although the exact presentation may change during development.
+
+#### Run the inference dummy locally
+
+From the repository root, run `docker compose -f sys-src/docker-compose.yml up --build inference`.
+The API is available at `http://localhost:8000` and returns random scores for
+integration testing. The [inference user guide](sys-doc/backend/inference/user-guide.md)
+covers requests, frontend setup, and the HTTP contract tests.
 
 **Optional extension, if time permits:** GitHub login could enable maintainers to see a list of open PRs in a repository, select a PR, review its title and description, and request a model evaluation directly from that view.
 
@@ -139,11 +205,15 @@ Suggested scopes include `database`, `frontend`, and `backend`.
 - Whether additional user-related data will be included, such as account age, commit history, or stars.
 - Database system and schema.
 - Text preprocessing rules and procedures.
-- Base model, fine-tuning method, and compute environment.
+- Target compute environment for larger training runs.
 - Evaluation metrics and training/validation/test split.
 - API framework, frontend technology, and deployment.
 - Docker container boundaries and integration approach.
 
 ## Project Status
 
-**Architecture / planning stage.** This README documents the intended workflow based on the project sketch and review notes; it does not claim that every component has already been implemented.
+The standalone collector implements GH Archive extraction and sampled GitHub API
+enrichment. The preprocessing CLI consumes its enriched Parquet export.
+The classifier module supports standalone training, evaluation, and inference
+from prepared token sequences. Model-specific tokenization bridges the
+preprocessing output and classifier input.

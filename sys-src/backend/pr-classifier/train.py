@@ -1,0 +1,294 @@
+import argparse
+import json
+import math
+import random
+import shutil
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import sklearn
+import torch
+import transformers
+from safetensors.torch import save_file
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_recall_fscore_support, roc_auc_score
+from torch import nn
+from torch.utils.data import DataLoader
+from transformers import AutoTokenizer, ModernBertForSequenceClassification
+
+from classifier_data import collate_examples, file_sha256, fit_metadata, prepare_example, read_partitions
+from pr_classifier import (
+    MODEL_ID,
+    MODEL_OPTIONS,
+    MODEL_REVISION,
+    REPRESENTATION,
+    FusionClassifier,
+    configure_text_training,
+    forward_logits,
+    load_model,
+    load_text_model,
+    read_run,
+)
+
+
+def loader(records, config, batch_size, *, scaling=None, seed=None):
+    examples = [prepare_example(row, config, scaling, labeled=True) for row in records]
+    return DataLoader(
+        examples,
+        batch_size=batch_size,
+        collate_fn=partial(collate_examples, pad_token_id=config.pad_token_id),
+        shuffle=seed is not None,
+        generator=torch.Generator().manual_seed(seed) if seed is not None else None,
+    )
+
+
+def run_epoch(model, batches, device, optimizer=None):
+    model.train(optimizer is not None)
+    criterion = nn.CrossEntropyLoss()
+    total_loss = 0.0
+    labels_seen, logits_seen = [], []
+    with torch.set_grad_enabled(optimizer is not None):
+        for inputs, labels in batches:
+            inputs = {key: value.to(device) for key, value in inputs.items()}
+            if optimizer is not None:
+                optimizer.zero_grad(set_to_none=True)
+            logits = forward_logits(model, inputs)
+            loss = criterion(logits, labels.to(device))
+            if not torch.isfinite(loss):
+                raise ValueError("Non-finite cross-entropy loss")
+            if optimizer is not None:
+                loss.backward()
+                optimizer.step()
+            else:
+                labels_seen.extend(labels.tolist())
+                logits_seen.append(logits.cpu())
+            total_loss += loss.item() * len(labels)
+    mean_loss = total_loss / len(batches.dataset)
+    if optimizer is not None:
+        return {"loss": mean_loss}
+    return {"loss": mean_loss, **classification_metrics(labels_seen, torch.cat(logits_seen))}
+
+
+def classification_metrics(labels, logits):
+    predictions = logits.argmax(dim=-1).tolist()
+    precision, recall, f1, support = precision_recall_fscore_support(
+        labels, predictions, labels=[0, 1], zero_division=0
+    )
+    probabilities = logits.softmax(dim=-1)[:, 1].tolist()
+    return {
+        "accuracy": float(accuracy_score(labels, predictions)),
+        "macro_f1": float(f1.mean()),
+        "roc_auc": float(roc_auc_score(labels, probabilities)) if len(set(labels)) == 2 else None,
+        "confusion_matrix": confusion_matrix(labels, predictions, labels=[0, 1]).tolist(),
+        "per_class": {
+            str(label): {
+                "precision": float(precision[label]),
+                "recall": float(recall[label]),
+                "f1": float(f1[label]),
+                "support": int(support[label]),
+            }
+            for label in (0, 1)
+        },
+    }
+
+
+def train_best(model, training, validation, args, device, save_best):
+    model.to(device)
+    parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
+    optimizer = torch.optim.AdamW(parameters, lr=args.learning_rate, weight_decay=args.weight_decay)
+    history = []
+    best_key = (-math.inf, -math.inf)
+    best_epoch = 0
+    for epoch in range(1, args.epochs + 1):
+        train_metrics = run_epoch(model, training, device, optimizer)
+        validation_metrics = run_epoch(model, validation, device)
+        history.append({"epoch": epoch, "train": train_metrics, "validation": validation_metrics})
+        print(f"Epoch {epoch}: train loss {train_metrics['loss']:.4f}, "
+              f"validation macro-F1 {validation_metrics['macro_f1']:.4f}")
+        key = (validation_metrics["macro_f1"], -validation_metrics["loss"])
+        if key > best_key:
+            save_best()
+            best_key = key
+            best_epoch = epoch
+    return {
+        "selection": "max validation macro-F1, then min validation loss, then earliest epoch",
+        "best_epoch": best_epoch,
+        "history": history,
+        "trainable_parameters": sum(parameter.numel() for parameter in parameters),
+        "optimizer": "AdamW",
+        "loss": "CrossEntropyLoss",
+    }
+
+
+def write_json(path, value):
+    with path.open("x", encoding="utf-8") as destination:
+        json.dump(value, destination, indent=2, allow_nan=False)
+        destination.write("\n")
+
+
+def train(args, device):
+    if args.output.exists():
+        raise ValueError(f"Checkpoint directory already exists: {args.output}")
+    fusion = args.command == "phase2"
+    if fusion:
+        output_path, source_path = args.output.resolve(), args.phase1.resolve()
+        if output_path.is_relative_to(source_path) or source_path.is_relative_to(output_path):
+            raise ValueError("Phase 1 and Phase 2 require separate, non-nested checkpoint directories")
+        baseline = read_run(args.phase1, expected_phase="phase1")
+    dataset_hash = file_sha256(args.dataset)
+    if fusion and dataset_hash != baseline["dataset_sha256"]:
+        raise ValueError("Phase 2 requires the same prepared dataset snapshot as Phase 1")
+    records = read_partitions(args.dataset, ("train", "validation"), fusion=fusion)
+    scaling = None
+    if fusion:
+        text_model = load_text_model(args.phase1)
+        config = text_model.config
+        scaling = fit_metadata(records["train"])
+        model = FusionClassifier(text_model, args.hidden_sizes, args.dropout)
+    else:
+        revision = args.model_revision
+        if revision is None and args.model_id == MODEL_ID:
+            revision = MODEL_REVISION
+        model = ModernBertForSequenceClassification.from_pretrained(
+            args.model_id,
+            revision=revision,
+            num_labels=2,
+            id2label={0: "closed_without_merge", 1: "merged"},
+            label2id={"closed_without_merge": 0, "merged": 1},
+            **MODEL_OPTIONS,
+        )
+        config = model.config
+        configure_text_training(model, args.unfrozen_layers)
+        resolved_revision = config._commit_hash or revision
+        tokenizer = AutoTokenizer.from_pretrained(args.model_id, revision=resolved_revision)
+        for field in ("cls_token_id", "sep_token_id", "pad_token_id"):
+            if getattr(tokenizer, field) != getattr(config, field):
+                raise ValueError(f"Tokenizer and model disagree on {field}")
+        if len(tokenizer) > config.vocab_size:
+            raise ValueError("Tokenizer vocabulary exceeds the model embedding table")
+
+    training = loader(records["train"], config, args.batch_size, scaling=scaling, seed=args.seed)
+    validation = loader(records["validation"], config, args.batch_size, scaling=scaling)
+    args.output.mkdir(parents=True, exist_ok=False)
+    if fusion:
+        shutil.copytree(args.phase1 / "text", args.output / "text")
+        shutil.copytree(args.phase1 / "tokenizer", args.output / "tokenizer")
+
+        def save_best():
+            state = {key: value.cpu() for key, value in model.head.state_dict().items()}
+            save_file(state, args.output / "fusion.safetensors")
+    else:
+        tokenizer.save_pretrained(args.output / "tokenizer")
+
+        def save_best():
+            model.save_pretrained(args.output / "text", safe_serialization=True)
+
+    results = train_best(model, training, validation, args, device, save_best)
+    training_args = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
+    run = {
+        "format_version": 1,
+        "phase": args.command,
+        "representation": REPRESENTATION,
+        "dataset_sha256": dataset_hash,
+        "rows": {split: len(rows) for split, rows in records.items()},
+        "device": str(device),
+        "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
+                     "polars": pl.__version__, "scikit-learn": sklearn.__version__},
+        "training": {**training_args, **results},
+    }
+    if fusion:
+        run["metadata"] = scaling
+        run["phase1_model_sha256"] = file_sha256(args.output / "text" / "model.safetensors")
+        run["pretrained_model"] = baseline["pretrained_model"]
+    else:
+        run["pretrained_model"] = {"id": args.model_id, "revision": resolved_revision}
+    temporary = args.output / "run.json.tmp"
+    write_json(temporary, run)
+    temporary.replace(args.output / "run.json")
+    print(f"Saved {args.command} checkpoint to {args.output}")
+
+
+def evaluate(args, device):
+    if args.output.exists():
+        raise ValueError(f"Evaluation output already exists: {args.output}")
+    baseline = read_run(args.phase1, expected_phase="phase1")
+    fusion = read_run(args.phase2, expected_phase="phase2")
+    dataset_hash = file_sha256(args.dataset)
+    if any(run["dataset_sha256"] != dataset_hash for run in (baseline, fusion)):
+        raise ValueError("Evaluation requires the same prepared dataset snapshot used for both training phases")
+    baseline_hash = file_sha256(args.phase1 / "text" / "model.safetensors")
+    fusion_hash = file_sha256(args.phase2 / "text" / "model.safetensors")
+    if baseline_hash != fusion_hash or baseline_hash != fusion["phase1_model_sha256"]:
+        raise ValueError("Phase 2 must use the supplied Phase-1 weights")
+    test = read_partitions(args.dataset, ("test",), fusion=True)["test"]
+    report = {"dataset_sha256": dataset_hash, "test_rows": len(test), "phase1_model_sha256": baseline_hash}
+    for checkpoint, run in ((args.phase1, baseline), (args.phase2, fusion)):
+        model = load_model(checkpoint, run).to(device)
+        config = model.text_model.config if run["phase"] == "phase2" else model.config
+        test_loader = loader(test, config, args.batch_size, scaling=run.get("metadata"))
+        report[run["phase"]] = {"checkpoint": str(checkpoint), **run_epoch(model, test_loader, device)}
+        del model
+    report["macro_f1_delta"] = report["phase2"]["macro_f1"] - report["phase1"]["macro_f1"]
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    write_json(args.output, report)
+    print(f"Saved held-out comparison to {args.output}")
+
+
+def cli_parser():
+    parser = argparse.ArgumentParser(description="Train or evaluate the MergeLens PR classifiers")
+    commands = parser.add_subparsers(dest="command", required=True)
+    phase1 = commands.add_parser("phase1", help="Fine-tune ModernBERT on PR text")
+    phase2 = commands.add_parser("phase2", help="Train the author-metadata fusion head")
+    comparison = commands.add_parser("evaluate", help="Compare final checkpoints on the held-out test split")
+    for command in (phase1, phase2, comparison):
+        command.add_argument("--dataset", type=Path, required=True, help="Prepared Parquet snapshot")
+        command.add_argument("--output", type=Path, required=True, help="New checkpoint directory or report file")
+        command.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
+        command.add_argument("--batch-size", type=int, default=8)
+    for command, learning_rate in ((phase1, 2e-5), (phase2, 1e-3)):
+        command.add_argument("--epochs", type=int, default=3)
+        command.add_argument("--learning-rate", type=float, default=learning_rate)
+        command.add_argument("--weight-decay", type=float, default=0.01)
+        command.add_argument("--seed", type=int, default=42)
+    phase1.add_argument("--model-id", default=MODEL_ID)
+    phase1.add_argument("--model-revision")
+    phase1.add_argument("--unfrozen-layers", type=int, default=2)
+    phase2.add_argument("--phase1", type=Path, required=True)
+    phase2.add_argument("--hidden-sizes", type=int, nargs=2, default=(128, 32))
+    phase2.add_argument("--dropout", type=float, default=0.2)
+    comparison.add_argument("--phase1", type=Path, required=True)
+    comparison.add_argument("--phase2", type=Path, required=True)
+    return parser
+
+
+def main(argv=None):
+    parser = cli_parser()
+    args = parser.parse_args(argv)
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
+    if args.command != "evaluate":
+        if (args.epochs < 1 or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+                or not math.isfinite(args.weight_decay) or args.weight_decay < 0
+                or not 0 <= args.seed < 2**32):
+            parser.error("Use positive epochs and learning rate, nonnegative weight decay and a 32-bit unsigned seed")
+        random.seed(args.seed)
+        np.random.seed(args.seed)
+        torch.manual_seed(args.seed)
+        torch.use_deterministic_algorithms(True, warn_only=True)
+    if args.command == "phase2" and (min(args.hidden_sizes) < 1 or not 0 <= args.dropout < 1):
+        parser.error("Use positive fusion hidden sizes and dropout in [0, 1)")
+    device = args.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA was requested but is unavailable")
+    try:
+        action = evaluate if args.command == "evaluate" else train
+        action(args, torch.device(device))
+    except (ValueError, OSError, pl.exceptions.PolarsError) as error:
+        parser.exit(1, f"Error: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
