@@ -35,7 +35,10 @@ from the values when the PR opened.
 The five numerical fields must be finite and nonnegative. The module applies
 `log1p` and standardizes using the training split’s mean and population standard
 deviation (scale 1 for constant fields). It keeps the Boolean fields as 0/1.
-Fusion rejects missing values. Resolve them upstream per the preprocessing policy.
+Phase 2 skips PRs with a null in any author field before fitting the scaling
+parameters or building batches. `run.json` records the number excluded per
+split. For the model comparison, both models use the same test rows with
+complete author metadata. `comparison.json` records any test exclusions.
 
 ## Train and evaluate with Docker
 
@@ -84,8 +87,9 @@ docker run --rm --gpus all -e HF_HOME=/model-cache \
   projection, immediately before the final linear layer. Only the fusion head
   trains (775 → 128 → 32 → 2, GELU, 0.2 dropout after the first GELU).
 
-Both phases use AdamW and cross-entropy on raw logits. Checkpoint selection uses
-validation macro-F1, with validation loss as the first tie-breaker.
+Both phases use AdamW and cross-entropy on raw logits. Checkpoint selection
+maximizes validation accuracy. Ties go to the lowest validation loss, then
+to the earliest epoch. The validation history also records macro-F1.
 
 Checkpoints contain `text/` (configuration and weights), `tokenizer/`, and
 `run.json` (settings, validation history, and dataset hash). Phase 2 copies the

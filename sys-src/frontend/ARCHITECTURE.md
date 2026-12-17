@@ -1,5 +1,7 @@
 # MergeLens Frontend — Architecture & Integration Guide
 
+> **Scope:** This document covers frontend-specific implementation and integration details. The canonical system-wide architecture is maintained in [`sys-doc/ARCHITECTURE.md`](../../sys-doc/ARCHITECTURE.md).
+
 This document explains how the frontend works internally (for code walkthroughs) and what the backend/ML team needs to expose so the fine-tuned model plugs in without frontend code changes.
 
 ## 1. Component & Data Flow Overview
