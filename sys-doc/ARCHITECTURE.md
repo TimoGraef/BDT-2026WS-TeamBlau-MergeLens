@@ -149,7 +149,11 @@ Normal prediction never trains a model.
 
 Data collection and enrichment persist local CSV, Parquet and JSON outputs. Preprocessing reads an enriched Parquet snapshot and writes a 12-column model-independent Parquet dataset plus JSON statistics. The classifier instead requires `input_ids` and `attention_mask` representing `[CLS] title [SEP] description [SEP]`. The tokenizer adapter that adds those columns is not implemented in the preprocessing path.
 
-Phase 2 classifier support is implemented and tested, but it rejects incomplete metadata. The current Phase 2 implementation expects `user_followers`, `user_following`, `user_public_repos`, `user_public_gists`, `user_has_bio`, `user_has_public_email` and `account_age_days`. Preprocessing deliberately preserves metadata nulls, so the population policy needed to create scientifically suitable Phase 2 input remains open.
+Preprocessing preserves metadata nulls. The offline Phase 2 experiment skips
+rows with a null in any of its seven author fields before fitting its scaler or
+building batches. The comparison uses the same eligible test rows for both
+models. The reports record exclusion counts per split. Phase 2 prediction
+requires all seven author fields for each input PR.
 
 ## 5. C4 Level 3 — Frontend and online-inference components
 
@@ -331,7 +335,12 @@ Canonical response:
 
 ### 8.4 Classifier prepared-data and artifact contract
 
-The classifier reads one Parquet snapshot containing all three partitions. The current classifier adapter contract expects `pr_id`, `dataset_split`, `input_ids`, `attention_mask` and `merged`; Phase 2 additionally expects all seven metadata fields with no nulls. The current ModernBERT representation encodes `[CLS] title [SEP] description [SEP]`, fits the configured context and uses right padding.
+The classifier reads one Parquet snapshot containing all three partitions. The
+classifier adapter expects `pr_id`, `dataset_split`, `input_ids`,
+`attention_mask` and `merged`. Phase 2 additionally expects all seven author
+columns. The ModernBERT representation encodes
+`[CLS] title [SEP] description [SEP]`, fits the configured context and uses right
+padding.
 
 Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also contains `fusion.safetensors` and fitted metadata scaling in `run.json`. The implementation verifies phase, representation, dataset hash and Phase 1 model provenance. These checkpoint mechanics are exercised by backend tests; no production-trained checkpoint is committed as the HTTP runtime model.
 
@@ -343,7 +352,9 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
 4. To satisfy `FR-PREP-06` with the current classifier, the missing adapter would transform cleaned title/description into the classifier's prepared-data contract.
 5. Training consumes tokenized prepared partitions and writes self-contained Phase 1 or Phase 2 checkpoints.
 6. To satisfy `FR-UI-09` with the current classifier, the missing inference adapter would load a checkpoint and apply its representation policy to raw HTTP requests.
-7. The held-out test partition is not used for fitting or model selection, as required by `FR-ML-02`.
+7. Both phases select the checkpoint with the highest validation accuracy.
+   Lower validation loss and then the earlier epoch break ties. The held-out
+   test partition is reserved for the final evaluation under `FR-ML-02`.
 8. Outcome-derived information and retrospective leakage are excluded from predictive input, as required by `BR-06`.
 
 Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Database use is not implemented and remains an open architecture decision, not an existing dependency. Exact balancing policy, resolver exclusions and metadata-null handling are implemented in configurable module behavior but remain open as binding product/research policy unless explicitly adopted in requirements.
@@ -393,7 +404,7 @@ Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Datab
 | Trained checkpoint-to-HTTP bridge | Open gap | Required by the current classifier realization to satisfy `FR-UI-09`. |
 | Class balancing policy | Open | Code currently enforces equal classes and 80/10/10 partitions, but binding scientific policy is not settled. |
 | Resolver exclusion policy | Open | Enrichment supports author-resolver filtering; the product/research inclusion rule is not settled. |
-| Metadata-null policy for Phase 2 | Open | Preprocessing preserves nulls while fusion rejects them; imputation/exclusion policy needs evidence and approval. |
+| Metadata-null policy for Phase 2 | Current offline implementation | Use complete author records and record exclusions. Comparative evidence and selection bias remain to be assessed. |
 
 ## 13. Documentation maintenance rule
 

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import polars as pl
@@ -14,7 +15,10 @@ from torch import nn
 from transformers import ModernBertConfig, ModernBertForSequenceClassification, PreTrainedTokenizerFast
 
 import train
-from classifier_data import METADATA_FIELDS, collate_examples, file_sha256, fit_metadata, prepare_example, read_partitions
+from classifier_data import (
+    METADATA_FIELDS, collate_examples, complete_metadata_rows, file_sha256, fit_metadata, prepare_example,
+    read_partitions,
+)
 from pr_classifier import FusionClassifier, Predictor, configure_text_training, load_model, read_run
 
 
@@ -107,6 +111,11 @@ class PreparedDataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PR 1: user_followers is missing"):
             fit_metadata([{**record(), "user_followers": None}])
 
+    def test_complete_metadata_filter_rejects_empty_split(self):
+        incomplete = {**record(split="validation"), "account_age_days": None}
+        with self.assertRaisesRegex(ValueError, "No validation records have complete author metadata"):
+            complete_metadata_rows([incomplete], "validation")
+
 
 class ClassifierTests(unittest.TestCase):
     def test_default_phase1_trainable_layers(self):
@@ -182,6 +191,25 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual(metrics["per_class"]["1"]["support"], 0)
         self.assertIsNone(metrics["roc_auc"])
 
+    def test_selects_checkpoint_by_accuracy_then_loss_then_earliest_epoch(self):
+        validation = [
+            {"accuracy": 0.68, "macro_f1": 0.68, "loss": 0.4},
+            {"accuracy": 0.70, "macro_f1": 0.67, "loss": 0.6},
+            {"accuracy": 0.70, "macro_f1": 0.67, "loss": 0.5},
+            {"accuracy": 0.70, "macro_f1": 0.67, "loss": 0.5},
+        ]
+        epoch_metrics = [metrics for result in validation for metrics in ({"loss": 0.7}, result)]
+        args = SimpleNamespace(epochs=len(validation), learning_rate=0.001, weight_decay=0.01)
+        saved_epochs = []
+        with patch.object(train, "run_epoch", side_effect=epoch_metrics) as run_epoch:
+            result = train.train_best(
+                nn.Linear(1, 2), None, None, args, "cpu",
+                lambda: saved_epochs.append(run_epoch.call_count // 2),
+            )
+        self.assertEqual(result["best_epoch"], 3)
+        self.assertEqual(saved_epochs, [1, 2, 3])
+        self.assertEqual(result["history"][-1]["epoch"], 4)
+
 
 class WorkflowTests(unittest.TestCase):
     def test_cli_checkpoints_evaluation_and_offline_inference(self):
@@ -202,6 +230,11 @@ class WorkflowTests(unittest.TestCase):
                     (("train", 0), ("train", 1), ("validation", 0), ("validation", 1), ("test", 0), ("test", 1))
                 )
             ]
+            rows.extend([
+                {**record(6, "train", 0, followers=100), "account_age_days": None},
+                {**record(7, "validation", 1), "user_has_bio": None},
+                {**record(8, "test", 0), "user_public_gists": None},
+            ])
             pl.DataFrame(rows).write_parquet(dataset)
             common = ["--dataset", str(dataset), "--batch-size", "2", "--device", "cpu"]
             options1 = ["phase1", *common, "--epochs", "2", "--output", str(phase1), "--model-id", str(pretrained)]
@@ -244,11 +277,15 @@ class WorkflowTests(unittest.TestCase):
             run1, run2 = read_run(phase1), read_run(phase2)
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["test_rows"], 2)
+            self.assertEqual(report["test_rows_excluded_missing_metadata"], 1)
             self.assertEqual(run1["dataset_sha256"], run2["dataset_sha256"])
-            self.assertEqual(run1["rows"], {"train": 2, "validation": 2})
+            self.assertEqual(run1["rows"], {"train": 3, "validation": 3})
+            self.assertEqual(run2["rows"], {"train": 2, "validation": 2})
+            self.assertEqual(run2["rows_excluded_missing_metadata"], {"train": 1, "validation": 1})
+            self.assertAlmostEqual(run2["metadata"]["numeric"]["user_followers"]["mean"], math.log(2) / 2)
             selected = max(
                 run1["training"]["history"],
-                key=lambda epoch: (epoch["validation"]["macro_f1"], -epoch["validation"]["loss"]),
+                key=lambda epoch: (epoch["validation"]["accuracy"], -epoch["validation"]["loss"]),
             )
             self.assertEqual(run1["training"]["best_epoch"], selected["epoch"])
             for name in ("phase1", "phase2"):

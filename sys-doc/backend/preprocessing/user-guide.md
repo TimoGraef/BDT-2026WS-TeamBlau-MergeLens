@@ -48,6 +48,7 @@ python -m unittest discover -s tests -v
 
 Add model-specific token IDs and attention masks before passing the Parquet snapshot to the [PR classifier](../pr-classifier/user-guide.md).
 
-Phase 1 uses only title and description as predictive inputs. Phase 2 additionally requires complete author metadata under an agreed missing-data policy.
+Phase 1 uses only title and description as predictive inputs. Phase 2 uses PRs
+with complete author metadata and reports how many rows it skipped.
 
 Note that text and metadata retrieved through the GitHub API may reflect changes made after the pull request was opened. This limitation must be considered when interpreting experimental results.

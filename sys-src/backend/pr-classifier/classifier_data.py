@@ -68,6 +68,13 @@ def metadata_value(record, field):
     return math.log1p(value)
 
 
+def complete_metadata_rows(records, split):
+    complete = [record for record in records if all(record[field] is not None for field in METADATA_FIELDS)]
+    if not complete:
+        raise ValueError(f"No {split} records have complete author metadata for Phase 2")
+    return complete, len(records) - len(complete)
+
+
 def fit_metadata(train_records):
     numbers = {field: [] for field in NUMERIC_FIELDS}
     for record in train_records:
