@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import polars as pl
@@ -190,6 +191,25 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual(metrics["per_class"]["1"]["support"], 0)
         self.assertIsNone(metrics["roc_auc"])
 
+    def test_selects_checkpoint_by_accuracy_then_loss_then_earliest_epoch(self):
+        validation = [
+            {"accuracy": 0.68, "macro_f1": 0.68, "loss": 0.4},
+            {"accuracy": 0.70, "macro_f1": 0.67, "loss": 0.6},
+            {"accuracy": 0.70, "macro_f1": 0.67, "loss": 0.5},
+            {"accuracy": 0.70, "macro_f1": 0.67, "loss": 0.5},
+        ]
+        epoch_metrics = [metrics for result in validation for metrics in ({"loss": 0.7}, result)]
+        args = SimpleNamespace(epochs=len(validation), learning_rate=0.001, weight_decay=0.01)
+        saved_epochs = []
+        with patch.object(train, "run_epoch", side_effect=epoch_metrics) as run_epoch:
+            result = train.train_best(
+                nn.Linear(1, 2), None, None, args, "cpu",
+                lambda: saved_epochs.append(run_epoch.call_count // 2),
+            )
+        self.assertEqual(result["best_epoch"], 3)
+        self.assertEqual(saved_epochs, [1, 2, 3])
+        self.assertEqual(result["history"][-1]["epoch"], 4)
+
 
 class WorkflowTests(unittest.TestCase):
     def test_cli_checkpoints_evaluation_and_offline_inference(self):
@@ -265,7 +285,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertAlmostEqual(run2["metadata"]["numeric"]["user_followers"]["mean"], math.log(2) / 2)
             selected = max(
                 run1["training"]["history"],
-                key=lambda epoch: (epoch["validation"]["macro_f1"], -epoch["validation"]["loss"]),
+                key=lambda epoch: (epoch["validation"]["accuracy"], -epoch["validation"]["loss"]),
             )
             self.assertEqual(run1["training"]["best_epoch"], selected["epoch"])
             for name in ("phase1", "phase2"):

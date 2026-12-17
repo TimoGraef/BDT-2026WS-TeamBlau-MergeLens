@@ -107,14 +107,15 @@ def train_best(model, training, validation, args, device, save_best):
         validation_metrics = run_epoch(model, validation, device)
         history.append({"epoch": epoch, "train": train_metrics, "validation": validation_metrics})
         print(f"Epoch {epoch}: train loss {train_metrics['loss']:.4f}, "
-              f"validation macro-F1 {validation_metrics['macro_f1']:.4f}")
-        key = (validation_metrics["macro_f1"], -validation_metrics["loss"])
+              f"validation accuracy {validation_metrics['accuracy']:.4f}, "
+              f"macro-F1 {validation_metrics['macro_f1']:.4f}")
+        key = (validation_metrics["accuracy"], -validation_metrics["loss"])
         if key > best_key:
             save_best()
             best_key = key
             best_epoch = epoch
     return {
-        "selection": "max validation macro-F1, then min validation loss, then earliest epoch",
+        "selection": "max validation accuracy, then min validation loss, then earliest epoch",
         "best_epoch": best_epoch,
         "history": history,
         "trainable_parameters": sum(parameter.numel() for parameter in parameters),

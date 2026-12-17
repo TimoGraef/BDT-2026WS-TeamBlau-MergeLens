@@ -352,7 +352,9 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
 4. To satisfy `FR-PREP-06` with the current classifier, the missing adapter would transform cleaned title/description into the classifier's prepared-data contract.
 5. Training consumes tokenized prepared partitions and writes self-contained Phase 1 or Phase 2 checkpoints.
 6. To satisfy `FR-UI-09` with the current classifier, the missing inference adapter would load a checkpoint and apply its representation policy to raw HTTP requests.
-7. The held-out test partition is not used for fitting or model selection, as required by `FR-ML-02`.
+7. Both phases select the checkpoint with the highest validation accuracy.
+   Lower validation loss and then the earlier epoch break ties. The held-out
+   test partition is reserved for the final evaluation under `FR-ML-02`.
 8. Outcome-derived information and retrospective leakage are excluded from predictive input, as required by `BR-06`.
 
 Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Database use is not implemented and remains an open architecture decision, not an existing dependency. Exact balancing policy, resolver exclusions and metadata-null handling are implemented in configurable module behavior but remain open as binding product/research policy unless explicitly adopted in requirements.

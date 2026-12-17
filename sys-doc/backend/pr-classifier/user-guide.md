@@ -87,8 +87,9 @@ docker run --rm --gpus all -e HF_HOME=/model-cache \
   projection, immediately before the final linear layer. Only the fusion head
   trains (775 → 128 → 32 → 2, GELU, 0.2 dropout after the first GELU).
 
-Both phases use AdamW and cross-entropy on raw logits. Checkpoint selection uses
-validation macro-F1, with validation loss as the first tie-breaker.
+Both phases use AdamW and cross-entropy on raw logits. Checkpoint selection
+maximizes validation accuracy. Ties go to the lowest validation loss, then
+to the earliest epoch. The validation history also records macro-F1.
 
 Checkpoints contain `text/` (configuration and weights), `tokenizer/`, and
 `run.json` (settings, validation history, and dataset hash). Phase 2 copies the
