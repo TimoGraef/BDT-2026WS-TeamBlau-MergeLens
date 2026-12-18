@@ -6,7 +6,7 @@
 
 **Last reviewed:** 2026-12-18
 
-**Repository baseline:** audited `main` commit `6a1c1e9`
+**Repository baseline:** audited `main` commit `df43b65`
 
 This document describes how MergeLens realizes the requirements in [REQUIREMENTS.md](REQUIREMENTS.md). It records implementation structure, technologies, interfaces, deployment boundaries and current integration status. It does not introduce new business requirements.
 
@@ -299,7 +299,7 @@ flowchart TB
 | PostgreSQL persistence, import and verification | `sys-src/database/` | `INTEGRATED` offline persistence with automated tests |
 | Preprocessing text-to-token bridge | no implementation | `PLANNED/GAP` |
 | Trained classifier HTTP adapter | no implementation | `PLANNED/GAP` |
-| Backend CI workflow | no workflow on audited `main` | `PLANNED/GAP`; implemented and green in PR #10, pending merge |
+| Backend CI workflow | `.github/workflows/backend-ci.yml` | `INTEGRATED`; isolated core, classifier and Compose-contract jobs |
 
 ## 8. Interface contracts
 
@@ -382,7 +382,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | PostgreSQL import, repository access and source verification | `sys-src/database/tests/`; PostgreSQL-dependent verification requires a running test database |
 | Classifier training, checkpoints, evaluation and offline prediction | `pr-classifier/test/test_pr_classifier.py` |
 | Frontend installation and build | Node.js 24 GitHub Actions workflow |
-| Backend automated workflow | `PLANNED/GAP` on audited `main`; PR #10 contains a green workflow with PostgreSQL, isolated classifier and Compose integration jobs |
+| Backend automated workflow | GitHub Actions runs core suites against PostgreSQL, classifier tests in an isolated environment, and the containerized frontend-to-inference contract |
 | Trained browser-to-service inference | `PLANNED/GAP`: no checkpoint-backed HTTP path or browser E2E proof |
 
 ## 11. Requirements traceability
@@ -397,7 +397,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | `FR-UI-01`, `FR-UI-02` | GitHub adapter and frontend state | `githubApi.ts`, frontend tests | `INTEGRATED` |
 | `FR-UI-03`, `FR-UI-05`–`FR-UI-08` | Evaluation client, panels, mode/provenance, exact payload inspection, optional Phase 2 metadata and errors | frontend services/components/tests | `INTEGRATED` with placeholder predictors |
 | `FR-UI-04`, `NFR-COR-01` | Request-ID invalidation | `App.tsx`, delayed-response regression test | `INTEGRATED` |
-| `NFR-REP-01`, `AC-05` | Frontend CI on audited main; backend/container CI proposed in PR #10 | `.github/workflows/frontend-ci.yml`; pending `.github/workflows/backend-ci.yml` | `PARTIAL` on audited main |
+| `NFR-REP-01`, `AC-05` | Frontend and backend/container CI | `.github/workflows/frontend-ci.yml`, `.github/workflows/backend-ci.yml` | `INTEGRATED`; complete experiment provenance remains open |
 | `NFR-INT-01`, `AC-04` | Strict Pydantic contract | inference HTTP contract tests | `INTEGRATED` contract |
 | `NFR-INT-02` | Offline/online separation | separate modules and Compose services | `INTEGRATED` separation |
 
