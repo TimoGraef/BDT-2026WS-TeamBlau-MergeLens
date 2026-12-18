@@ -8,6 +8,10 @@
 /sys-src/backend/data-collection/output/
 /sys-src/backend/data-collection/**/*.json.gz
 
+# Classifier inputs and checkpoints
+/sys-src/backend/pr-classifier/input/
+/sys-src/backend/pr-classifier/output/
+
 ### C ###
 # Prerequisites
 *.d

@@ -1,4 +1,18 @@
 services:
+
+  pr-classifier:
+    profiles: [training]
+    build:
+      context: ./backend/pr-classifier
+      args:
+        TORCH_INDEX_URL: ${MERGELENS_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    environment:
+      HF_HOME: /model-cache
+    volumes:
+      - ./backend/pr-classifier/input:/app/input:ro
+      - ./backend/pr-classifier/output:/app/output
+      - classifier-model-cache:/model-cache
+
   frontend:
     build:
       context: ./frontend
@@ -44,3 +58,4 @@ services:
 
 volumes:
   postgres_data:
+  classifier-model-cache:
