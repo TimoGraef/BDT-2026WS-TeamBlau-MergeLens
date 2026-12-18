@@ -34,7 +34,7 @@ The sample sizes refer to the archived `terminal_action`. The GitHub API supplie
 
 Both phases write CSV, Parquet, and a JSON summary to `sys-src/backend/data-collection/output/`. New Phase 2 exports use names such as `20260101T000000Z_20261128T000000Z_e_c20000_m20000_s42_<run-id>.csv`. The `c` and `m` values are the requested action counts, `s` is the seed, and `a0` appears when author-resolved PRs are excluded. Phase 2 publishes its JSON summary on completion with the final group counts, replacement counts, and API request totals.
 
-Use the [enrichment inspection notebook](../../sys-src/backend/data-collection/inspect-enrichment.ipynb) to review column coverage, duplicate rows excluding `pr_id`, merge outcomes, and resolution by author. Select a Jupyter kernel with `pandas` and `matplotlib`, and set `CSV_PATH` to inspect a different Phase 2 export.
+Use the [enrichment inspection notebook](../../../sys-src/backend/data-collection/inspect-enrichment.ipynb) to review column coverage, duplicate rows excluding `pr_id`, merge outcomes, and resolution by author. Select a Jupyter kernel with `pandas` and `matplotlib`, and set `CSV_PATH` to inspect a different Phase 2 export.
 
 Phase 2 also writes a run-specific log with UTC timestamps in the output directory. The console prints its path at startup. To follow the most recently updated enrichment log from a second PowerShell window, run these commands from the repository root.
 
@@ -47,3 +47,16 @@ Get-Content -LiteralPath $log.FullName -Tail 20 -Wait
 
 To resume an interrupted run, rerun the same command. Phase 1 reuses completed daily checkpoints. Phase 2 resumes from its checkpoint when the source Parquet file, sample sizes, seed, and author filter are identical.
 It appends progress to the same log.
+
+Use the enriched Parquet file as input to [preprocessing](../preprocessing/user-guide.md).
+
+## Run the Tests
+
+From `sys-src/backend/data-collection/` with Python 3.12:
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s test -v
+```
+
+The tests use local fixtures and mocked HTTP responses.
