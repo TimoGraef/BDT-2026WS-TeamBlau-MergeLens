@@ -1,217 +1,253 @@
 \PassOptionsToPackage{type=CC,modifier=by,version=4.0}{doclicense}
-\documentclass[conference,a4paper]{cs-techrep}
-\pdfoutput=1 % pdflatex hint for arxiv.org (within first 5 lines)
+\documentclass[conference,a4paper,flushend]{cs-techrep}
+\pdfoutput=1
 
-% Class cs-techrep.cls loads biblatex / biber with predefined options
-\addbibresource{embedded.bib}       % its content is declared below, embedded within this tex-file
-\addbibresource{webdev_commons.bib} % includes REST, React, Angular, Vue, Svelte, Docker, AWS-*, Socket.IO, and many more!
-\addbibresource{cpn_all_all.bib}    % includes all previous CyberLytics@OTH-AW technical reports
+\addbibresource{embedded.bib}
+\addbibresource{webdev_commons.bib}
+\addbibresource{cpn_all_all.bib}
 
-% ======================================================================
-% EDIT THESE:
-
-\cstechrepAuthorListTex{Vorname1 Nachname1, Vorname2 Nachname2, Vorname3 Nachname3, Vorname4 Nachname4,\\ Vorname5 Nachname5, Vorname6 Nachname6, Christoph P.\ Neumann\,\orcidlink{0000-0002-5936-631X}}
-\cstechrepAuthorListBib{Vorname1 Nachname1 and Vorname2 Nachname2 and Vorname3 Nachname3 and Vorname4 Nachname4 and Vorname5 Nachname5 and Vorname6 Nachname6 and Christoph P. Neumann}
-
-% Capitalization: https://capitalizemytitle.com/style/Chicago/
-\cstechrepTitleTex{CatchyName: A MEVN-based Cloud Application for Incidence Figures and Vaccination Progress}
- % IF you need manual linebreaks in the titel, then clone the title without linebreaks for BibTeX:
-\cstechrepTitleBib{{\cstechrepTitleTex}}
-
+\cstechrepAuthorListTex{Timo Gr\"af, Maria Lyoteva, Dominik Schwagerl, and Tsvetan Stanchev}
+\cstechrepAuthorListBib{Graef, Timo and Lyoteva, Maria and Schwagerl, Dominik and Stanchev, Tsvetan}
+\cstechrepTitleTex{MergeLens: Architecture and Integration of a Web-Based Pull Request Triage System}
+\cstechrepTitleBib{{MergeLens}: Architecture and Integration of a Web-Based Pull Request Triage System}
 \cstechrepDepartment{CyberLytics\-/Lab at the Department of Electrical Engineering, Media, and Computer Science}
-%\cstechrepDepartment{CyberLytics\-/Lab an der Fakultät Elektrotechnik, Medien und Informatik} % DE
 \cstechrepInstitution{Ostbayerische Technische Hochschule Amberg\-/Weiden}
 \cstechrepAddress{Amberg, Germany}
-%\cstechrepAddress{Amberg, Deutschland} % DE
 \cstechrepType{Technical Report}
-%\cstechrepType{Technischer Bericht} % DE
-\cstechrepYear{2024}
-\cstechrepMonth{3}
-\cstechrepNumber{CL-TR-\cstechrepYear{}-42}
-\cstechrepLang{english}  % en-US
-%\cstechrepLang{ngerman} % DE
+\cstechrepYear{2026}
+\cstechrepMonth{12}
+\cstechrepNumber{ModA-TR-2026WS-BDT-TeamBlau-MergeLens}
+\cstechrepLang{english}
+\IEEEspecialpapernotice{\cstechrepType: \cstechrepNumber, December \cstechrepYear}
 
-% Special remark on babel/csquotes terminology in regard with US-vs-UK:
-% en-US  = [english]/[american]/[usenglish] (+ [canadian])
-% en-UK  =           [british] /[ukenglish] (+ [australian]) <OXFORD>
-% For cs-techrep (like ACM), the recommended english variant is en-US!
-
-% DO NOT DELETE THIS:
-\filecontentsForceExpansion|[] % force command expansion inside a filecontents* environment
+\filecontentsForceExpansion|[]
 \begin{filecontents*}[overwrite]{selfref.bib}
-    @TECHREPORT{selfref,
-        author = {|cstechrepAuthorListBib},
-        title  = {\cstechrepTitleBib},
-        institution = {\cstechrepInstitution, \cstechrepDepartment},
-        type   = {\cstechrepType},
-        number = {\cstechrepNumber},
-        year   = {|cstechrepYear},
-        month  = {|cstechrepMonth},
-        langid  = {|cstechrepLang},
-    }
+@TECHREPORT{selfref,
+  author = {|cstechrepAuthorListBib},
+  title = {\cstechrepTitleBib},
+  institution = {\cstechrepInstitution, \cstechrepDepartment},
+  type = {\cstechrepType},
+  number = {\cstechrepNumber},
+  year = {|cstechrepYear},
+  month = {|cstechrepMonth},
+  langid = {|cstechrepLang},
+}
 \end{filecontents*}
 
-% ======================================================================
-% EDIT THIS:
-
 \begin{filecontents}[overwrite]{embedded.bib}
-@online{ieee2015howto,
-    author = {Michael Shell},
-    title = {How to Use the {IEEEtran} \LaTeX\ Class},
-    url = {http://mirrors.ctan.org/macros/latex/contrib/IEEEtran/IEEEtran_HOWTO.pdf},
-    year = {2015}
+@online{github-rest-api,
+  author = {{GitHub, Inc.}},
+  title = {REST API endpoints for pull requests},
+  url = {https://docs.github.com/en/rest/pulls/pulls},
+  year = {2026},
+  urldate = {2026-12-18}
 }
-@online{ieee2018formattingrules,
-    author = {{IEEE}},
-    title = {Conference Template and Formatting Specifications},
-    url = {https://www.ieee.org/content/dam/ieee-org/ieee/web/org/conferences/Conference-template-A4.doc},
-    year = {2018}
+@online{github-actions,
+  author = {{GitHub, Inc.}},
+  title = {GitHub Actions Documentation},
+  url = {https://docs.github.com/en/actions},
+  year = {2026},
+  urldate = {2026-12-18}
 }
-@online{iaria2014formattingrules,
-    author = {{IARIA}},
-    title = {Formatting Rules},
-    url = {http://www.iaria.org/formatting.doc},
-    year = {2014}
+@online{c4model,
+  author = {Simon Brown},
+  title = {The C4 Model for Visualising Software Architecture},
+  url = {https://c4model.com/},
+  year = {2026},
+  urldate = {2026-12-18}
 }
-@online{iaria2009editorialrules,
-    _author = {Cosmin Dini},
-    author = {{IARIA}},
-    title = {Editorial Rules},
-    url = {https://www.iaria.org/editorialrules.html},
-    year = {2009}
-}
-@online{languagetool,
-    author = {{LanguageTooler GmbH}},
-    title  = {{LangueTool}},
-    url    = {https://languagetool.org/overleaf}
-}
-@online{overleaf,
-    author = {{Digital Science UK Limited}},
-    title  = {{Overleaf}},
-    url    = {https://www.overleaf.com}
+@online{gharchive,
+  author = {Ilya Grigorik},
+  title = {GH Archive},
+  url = {https://www.gharchive.org/},
+  year = {2026},
+  urldate = {2026-12-18}
 }
 \end{filecontents}
 
-\usepackage{fontawesome} % i.a., \faWarning{}
-\usepackage{relsize}     % i.a., \textsmaller{...}
-\usepackage{lipsum}      % for blindtext
-
-% ======================================================================
-
-% cf. https://ctan.org/pkg/acronym
-% Usage:
-% singular, within sentence       = \ac{gui}
-% singular, beginning of sentence = \Ac{gui}
-% plural, within sentence         = \acp{gui}
-% plural, beginning of sentence   = \Acp{gui}
-\begin{acronym}
-    \acro{gui}[GUI]{Graphical User Interface}
-    \acro{ide}[IDE]{Integrated Development Environment}
-\end{acronym}
-
-% https://www.silbentrennung24.de/
-% https://www.hyphenation24.com/
-\hyphenation{block-chain block-chains Ethe-re-um}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=2pt,parsep=0pt}
+\lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,
+  backgroundcolor=\color{black!2},showstringspaces=false}
+\hyphenation{Merge-Lens Type-Script Fast-API Post-gre-SQL clas-si-fier}
 
 \begin{document}
 \selectlanguage{\cstechrepLang}
-
 \maketitle
 
 \begin{abstract}
-\lipsum[1][3-10]
-\{\,\faWarning{}The abstract does neither mention a teaching module nor a team/project,
-it is a summary of the content, thus, the objectives and architecture.
-Do NOT remove the abstract \faWarning{}, this section is mandatory.
-You should consider comparing your self-written abstract with the result of a generative AI that summarizes your content after you have written a nearly stable draft version. However, do not use a verbatim copy to replace your abstract, just use generative AI for inspirational purposes.\}
+MergeLens is a web-based prototype for the early triage of GitHub pull requests. It retrieves real public pull requests and presents a maintainer-triggered estimate of the historically observed outcome using a stable inference contract. The implemented system separates an offline path for data acquisition, preprocessing, persistence, training, and evaluation from an online path consisting of a React/TypeScript frontend and a FastAPI service. This report focuses on the architecture, frontend, interface integration, deployment, and reproducible quality assurance. The browser-to-HTTP path is integrated and container-tested; however, the online predictor is intentionally marked as a placeholder, while the trained classifier remains a standalone backend component. This distinction prevents a functioning API contract from being misrepresented as completed model integration. The resulting frontend supports GitHub pull request retrieval, transparent request inspection, optional contributor metadata, explicit demo and live modes, session-level triage, error handling, and protection against stale asynchronous responses. Automated workflows verify the frontend, backend modules, PostgreSQL access, classifier tests, and the containerized frontend-to-inference contract. The remaining architectural gap is a verified adapter from raw request text through tokenization and a trained checkpoint to the HTTP response.
 \end{abstract}
 
-% A list of IEEE Computer Society appoved keywords can be obtained at
-% http://www.computer.org/mc/keywords/keywords.htm
 \begin{IEEEkeywords}
-template; lorem ipsum.
+pull request triage; React; TypeScript; FastAPI; PostgreSQL; continuous integration; software architecture; machine learning integration.
 \end{IEEEkeywords}
 
-\section{Introduction and Objectives \textbar{} Functional Requirements \textbar{} Problem Statement}
+\section{Introduction and Objectives}
+Maintainers of active software repositories must decide which pull requests (PRs) deserve early attention. A full review can involve repository context, source changes, tests, and project-specific policies. MergeLens explores a deliberately narrower question: whether the title and description of a historical PR contain enough signal to support an initial triage step. A positive class denotes a historically merged PR, whereas the negative class denotes a PR closed without merging. This historical label is a practical learning signal; it is neither a measure of code quality nor an explanation of the maintainer's decision.
 
-The cs-techrep formatting is adopted both from \textsmaller{IEEE} \cite{ieee2018formattingrules} and \textsmaller{IARIA} \cite{iaria2014formattingrules} styles.
-The cs-techrep \LaTeX\ class is based on \textsmaller{IEEE}tran class \cite{ieee2015howto}.
-In addition, be aware of the supplementary \textsmaller{IARIA} editorial rules \cite{iaria2009editorialrules} \faWarning{} that provide a beginner-friendly set of further advices.
-It is recommended to use a grammar tool, e.\,g., the LanguageTool \cite{languagetool} browser plugin in combination with Overleaf \cite{overleaf}.
+The system is designed as a decision-support interface. It does not merge, close, accept, or reject a PR. The maintainer selects a PR and explicitly starts an evaluation. The result is displayed together with its provenance, probability, model version, latency, and a disclaimer. This report documents the implementation state as of main commit \texttt{d7efbbb}. Its main contribution is a traceable integration architecture that distinguishes implemented interfaces from standalone backend modules and placeholders.
 
-The title of your paper should not exceed two lines \faWarning{}. In exceptional cases, three lines might be allowed. A four-line-title is absolutely forbidden (hint: use the longer form in the abstract).
+The objectives are:
+\begin{itemize}
+  \item retrieve real public PRs through GitHub's REST API \cite{github-rest-api};
+  \item preserve a text-only baseline based on title and description;
+  \item provide a stable, strictly validated HTTP inference contract;
+  \item make the exact model request visible before evaluation;
+  \item remain usable when optional contributor metadata is unavailable;
+  \item prevent delayed responses from being assigned to the wrong visible PR;
+  \item support reproducible local deployment and automated verification; and
+  \item document remaining model-integration gaps without overstating predictive quality.
+\end{itemize}
 
-For capitalization of titles and section headings, use a web tool like \href{https://capitalizemytitle.com/style/Chicago/}{Capitalize My Title} \faWarning{} with the option \texttt{Chicago} for capitalization rules by Chicago Manual of Style (CMOS).
+\section{Problem Space and Requirements}
+The problem statement and the implementation are deliberately separated. Requirements describe observable behavior and quality goals, while technology choices belong to the architecture. This avoids turning decisions such as PostgreSQL, FastAPI, or Docker into artificial user requirements.
 
-The pipe symbol \textquote{\textbar{}} in the section headings represents alternatives! Choose one and remove the others \faWarning{}. The selectively provided quoted terms are special German alternatives. You may deviate from the structure of this example document and its exemplary section headings.
+For the online workflow, a maintainer must be able to enter a full GitHub PR URL or the compact form \texttt{owner/repository\#number}. The system retrieves the PR, displays relevant metadata, and only evaluates it after an explicit action. Successful inference must show the predicted historical outcome, $P(\mathrm{merged})$, model identity, and latency. Failures from invalid input, GitHub, validation, connectivity, or the inference service must be visible and actionable.
 
-The problem statement needs to be written from perspective of a subject-matter expert (\textquote{Fachkonzept}). Like an elevator pitch / mission statement \faWarning{} and NOT from a technical perspective.
+A central correctness requirement concerns asynchronous interaction. If evaluation of PR~A is still running while PR~B is loaded, the eventual result for A must not overwrite the visible panel for B. Another requirement is graceful degradation: failure to retrieve optional public profile metadata must not block the title-and-description baseline. Security scope is intentionally limited to public GitHub data. An optional token is kept in browser memory and is neither persisted nor sent to the MergeLens inference service.
 
-\section{Optional: Related Work \textbar{} State of the Art \textbar{} Methods \textbar{} Data Acquisition}
-\lipsum[2]
+The broader system includes an offline path based on historical GitHub events from GH Archive \cite{gharchive}. Its intended stages are acquisition, enrichment, persistence, preprocessing, dataset splitting, training, evaluation, and model artifact production. A complete acceptance claim requires one traceable execution from raw data to the served checkpoint. The current repository contains the stages as separately testable modules, but it does not yet demonstrate that complete trained end-to-end path.
 
-\section{Architectural Goals} % \textbar{} \textquote{Architekturziele}}
-Provides
-(1) a visualization of the external systems and users with which the system interacts (\textquote{Kontextabgrenzung}),
-(2) the most important technical and organizational preconditions (\textquote{Rahmenbedingungen}),
-(3) quality/non-functional requirements (\textquote{Qualitätsziele}), and/or
-(4) architectural style design decisions with formative patterns of the solution (\textquote{Architekturstil})
-as well as (5) the applied programming language(s).
+\section{Architectural Goals and Constraints}
+The architecture follows four formative decisions.
 
-\section{Architecture of CatchyName \textbar{} Results \textbar{} Structural Design \textbar{} \textquote{Bausteinsicht}}
+\textbf{Separation of offline and online processing:} Ordinary browser requests never trigger model training. Data preparation and training are batch concerns, whereas interactive inference consumes a versioned model artifact.
 
-\subsection{Technology Stack \textbar{} Overall System} %\textbar{} \textquote{Gesamtsystem}}
-Provides
-(1) design decisions based on the previously defined requirements and
-(2) a visualization of the functional structure at top level including relationships (\textquote{Grobe Zerlegung}), thus, gives an overview on modules, frameworks, and middleware.
+\textbf{Stable model-independent interface:} The browser submits a JSON document rather than importing backend or model packages. A classifier can therefore be replaced without rewriting the presentation layer, provided that the contract remains stable.
 
-In discussions of multi-tier architecture, layer is often used interchangeably -- and mistakenly -- for tier. They aren't the same. A \textquote{layer} refers to a functional division of the software, but a \textquote{tier} refers to a functional division of the software that runs on infrastructure separate from the other divisions. The Contacts app on your phone, for example, is a three-layer application, but a single-tier application, because all three layers run on your phone.
+\textbf{Explicit implementation status:} Components are classified as \emph{integrated}, \emph{implemented standalone}, \emph{placeholder/mock}, or \emph{planned/gap}. Integration is always stated at a specific boundary. For example, an integrated browser-to-HTTP contract does not imply integration of a trained checkpoint.
 
-In discussions concerning multi-tier architecture, the term \textquote{layer} is frequently misused interchangeably with \textquote{tier}, despite their distinct meanings. A layer denotes a functional partition within the software, whereas a tier signifies a functional division that operates on separate infrastructure from other divisions/tiers. For instance, the Camera app or Settings app on your phone exemplifies a three-layer application but remains a single-tier application since all three layers run on your phone.
+\textbf{Reproducible verification:} Dependency installation, tests, builds, database checks, and container contracts are automated using GitHub Actions \cite{github-actions}. Different Python dependency spaces are isolated instead of forcing all backend components into one environment.
 
+The system is described using context, container, and component views inspired by the C4 model \cite{c4model}. The deployment target is a local development and demonstration environment rather than a hardened public cloud service.
 
-\subsection{Presentation Tier \textbar{} Frontend}
-\lipsum[3]
+\section{System Architecture}
+\subsection{Context and Container View}
+Figure~\ref{fig:containers} separates the maintainer-facing online path from the data and model development path. GitHub and GH Archive are external systems. The frontend is the primary interaction point. PostgreSQL stores extracted and prepared records. The classifier is launched through a training profile and is not part of the ordinary online startup path.
 
-\subsection{Application Tier \textbar{} Backend \textbar{} \textquote{Anwendungskern}}
-\lipsum[4]
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw=black!60,rounded corners=1.2pt,fill=black!3,align=center,
+    minimum height=6mm,text width=22mm,inner sep=2pt},
+  ext/.style={box,fill=blue!5},
+  gap/.style={box,dashed,fill=orange!8},
+  arr/.style={-{Latex[length=1.5mm]},thin,draw=black!70}
+]
+\node[ext] (github) at (0,0) {GitHub REST API};
+\node[box] (ui) at (3.0,0) {React/TypeScript Frontend};
+\node[box] (api) at (6.0,0) {FastAPI Inference Contract};
+\node[gap] (adapter) at (6.0,-1.15) {Raw Text / Tokenizer / Checkpoint Adapter};
+\node[box] (model) at (6.0,-2.30) {Standalone Classifier};
+\node[box] (prep) at (3.0,-2.30) {Preprocessing};
+\node[box] (db) at (0,-2.30) {PostgreSQL};
+\node[ext] (archive) at (0,-1.15) {GH Archive};
+\draw[arr] (github) -- (ui);
+\draw[arr] (ui) -- node[above]{JSON/HTTP} (api);
+\draw[arr,dashed] (api) -- (adapter);
+\draw[arr,dashed] (adapter) -- (model);
+\draw[arr] (archive) -- (db);
+\draw[arr] (db) -- (prep);
+\draw[arr] (prep) -- (model);
+\end{tikzpicture}
+\caption{Implemented containers and the remaining trained-inference adapter (dashed).}
+\label{fig:containers}
+\end{figure}
 
-\subsection{Data Tier \textbar{} Persistence}
-\lipsum[5]
+\subsection{Online Contract}
+The FastAPI application \cite{fastapi} exposes \texttt{GET /health} and \texttt{POST /predict}. Requests contain non-empty \texttt{title} and \texttt{description} fields. Seven contributor attributes can be added optionally: follower and following counts, public repository and gist counts, presence of a biography and public email, and account age in days. Unknown fields are rejected by the Pydantic schema \cite{pydantic}. The canonical response contains \texttt{predicted\_class}, \texttt{merge\_probability}, \texttt{model\_version}, and \texttt{latency\_ms}.
 
-\subsection{Optional: Infrastructure and Deployment \textbar{} Distribution Perspective \textbar{} \textquote{Verteilungssicht}}
-Provides (1) information about configuration, exact software versions, SBOM, DevOps, Cloud, AWS, and others.
-Should add (2) security-related considerations or disclaimers.
-Could include (3) a software bill of materials (SBOM), at least for the major libraries or frameworks.
+The frontend deliberately accepts a small set of legacy response aliases but normalizes them into one internal representation. It verifies that the merge probability lies in $[0,1]$. If service latency is missing, the browser reports measured round-trip time instead. The live service currently returns a placeholder prediction. Consequently, successful HTTP integration must not be interpreted as measured model quality.
 
+\subsection{Offline and Data Boundary}
+The repository contains data-collection, preprocessing, database, and classifier modules. PostgreSQL \cite{postgresql} supports schema initialization, import, repository access, and source verification. The preprocessing module produces normalized text and data partitions. The standalone classifier expects tokenized fields such as \texttt{input\_ids} and \texttt{attention\_mask}. The missing boundary is a single verified transformation from the preprocessing output through the classifier tokenizer and saved checkpoint into the FastAPI response.
 
-\section{Discussion \textbar{} Evaluation \textbar{} \\ Lessons Learned \textbar{} Impediments}
-\lipsum[6]
+This report therefore treats the backend as an architectural blueprint with implemented standalone parts. It does not claim that a raw historical record can already be reproduced through training and served inference in one command, nor does it report accuracy, precision, recall, or F1 values without a reviewed run artifact.
 
-\section{Conclusion and Future Work \textbar{} \\ \textquote{Fazit und Ausblick}}
-\lipsum[7]
+\section{Frontend Design and Implementation}
+The presentation tier is implemented with React \cite{react}, TypeScript \cite{typescript}, and Vite \cite{vite}. The root component coordinates domain services and small presentation components rather than embedding API details into the visual layer.
 
-%%% Previous TechReps
-\nocite{ModA-TR-2023SS-WAE-TeamWeiss-Neunerln}
+\subsection{Pull Request Retrieval}
+The GitHub client parses complete URLs and compact identifiers, retrieves a single PR, and can list open PRs for a repository. API objects are mapped to an internal type containing repository identity, PR number, state, title, nullable description, author, labels, and timestamps. Empty descriptions remain explicit because historical PRs may not provide usable text.
+
+After the PR request succeeds, a second request attempts to retrieve public author-profile metadata. That request is intentionally non-critical: rate limiting, a missing profile, or unavailable fields do not invalidate the PR. Missing values remain absent rather than being silently converted to zero or false.
+
+\subsection{Evaluation Modes and Transparent Input}
+MergeLens provides two clearly labeled execution modes. Demo mode computes a deterministic local heuristic and identifies itself as \texttt{local-demo-heuristic-v0 (placeholder)}. Live mode sends the JSON request to the configured FastAPI endpoint. The modes use the same internal result type, enabling interface development and demonstrations before trained online inference is available.
+
+The baseline request always consists of title and description. A disabled-by-default Phase~2 switch can add available contributor metadata. The PR preview exposes a \emph{Model JSON} view containing the exact outgoing payload. This design makes experiments inspectable and prevents metadata from silently changing the baseline.
+
+\subsection{Asynchronous State Correctness}
+Each evaluation receives a monotonically increasing request identifier. Loading another PR invalidates the currently active identifier. When a response arrives, it may still be recorded in the session entry that initiated it, but it updates the visible prediction panel only if its identifier is still active. A regression test deliberately resolves an older request after a newer PR has been selected and verifies that the display remains associated with the newer PR.
+
+\subsection{Maintainer-Facing Results}
+A successful evaluation shows the predicted class, a probability gauge for $P(\mathrm{merged})$, model version, latency, and a non-authority disclaimer. Evaluated PRs are retained in browser memory as a filterable, score-ranked session queue. Aggregate cards show evaluation count, likely-merged ratio, average score, and average latency. These values summarize the current browser session; they are not persisted analytics and are not model-evaluation metrics.
+
+\section{Deployment and Integration}
+Docker \cite{docker} and Docker Compose \cite{docker-compose} define four services: frontend, inference, PostgreSQL, and a profile-gated classifier. The frontend is compiled and served through Nginx. Build arguments configure GitHub and inference URLs as well as the initial execution mode. The inference service is published on loopback by default and includes a health check. PostgreSQL~17 uses a named data volume and an initialization script; its password must be supplied explicitly through the environment.
+
+The classifier is part of the \texttt{training} profile. This prevents a normal online demonstration from implicitly starting an expensive training workload. Similarly, Compose proves network and process integration, but it does not constitute a scientific experiment record. Production hardening, authentication, TLS termination, centralized secret management, and public cloud operation are outside the current deployment scope.
+
+\section{Verification and Quality Assurance}
+\subsection{Frontend Verification}
+Frontend tests use Vitest \cite{vitest} and exercise the complete UI flow with controlled GitHub and inference responses. Covered behavior includes input parsing, PR mapping, missing descriptions, GitHub failures, live-mode errors, response normalization, probability validation, open-PR listing, batch evaluation, and the stale-response scenario. Pure formatter tests verify presentation-level transformations independently.
+
+The frontend workflow runs on relevant pushes and pull requests. It installs dependencies with \texttt{npm ci}, performs the TypeScript check, executes tests, and produces the Vite production build. This makes a successful UI test insufficient on its own: type and build failures also block the workflow.
+
+\subsection{Backend and Container Verification}
+The backend workflow uses three isolated jobs. The core job starts PostgreSQL~17 and executes data-collection, preprocessing, inference, and database suites. Database verification tests therefore run against an actual service instead of being permanently skipped. A second job installs the classifier's Linux/CPU dependency set and executes its tests independently. This isolation is required because backend components currently use incompatible dependency pins.
+
+The third job builds and starts the frontend, inference, and database services through Compose. It verifies inference health, frontend reachability, and a real \texttt{POST /predict} request. The response is checked for its schema, supported class, probability range, and model version. This is an end-to-end deployment-contract test from HTTP client to running containers. It intentionally does not prove that the response originated from a trained checkpoint.
+
+\begin{table}[t]
+\caption{Verified boundaries on the documented main baseline.}
+\label{tab:verification}
+\centering
+\scriptsize
+\begin{tabular}{p{0.25\columnwidth}p{0.18\columnwidth}p{0.32\columnwidth}}
+\toprule
+Boundary & Status & Automated evidence \\
+\midrule
+GitHub data to UI & Integrated & Frontend service and UI tests \\
+UI to inference HTTP & Integrated & Client tests and Compose contract \\
+PostgreSQL repository & Integrated & PostgreSQL-backed CI tests \\
+Classifier module & Standalone & Isolated classifier CI job \\
+Checkpoint to FastAPI & Gap & No trained E2E adapter/test \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Lessons Learned}
+\textbf{Interface integration is not model integration.} A valid schema, reachable endpoint, and green container test are necessary but insufficient evidence that a trained model serves the response. Recording this boundary explicitly prevented the placeholder from being presented as an achieved classifier result.
+
+\textbf{Asynchrony can violate domain correctness.} A response may be technically valid but displayed for the wrong PR. The request-identifier mechanism and its regression test address this user-visible integrity risk.
+
+\textbf{Optional data should degrade gracefully.} Profile metadata may be unavailable because of API limits or incomplete accounts. Keeping the baseline independent prevents an enrichment failure from blocking the primary workflow.
+
+\textbf{Transparent payloads improve collaboration.} Showing the exact request gives frontend, API, and model developers a shared observable artifact. It also exposes whether an experiment uses only text or includes Phase~2 metadata.
+
+\textbf{CI environments should reflect component boundaries.} The project does not hide incompatible backend dependency sets inside one environment. Separate jobs provide clearer failures and allow the classifier and database paths to evolve independently.
+
+\textbf{Reproducibility has levels.} Repeatable dependency installation and contract tests provide engineering reproducibility. Scientific reproducibility additionally requires immutable data provenance, seeds, split identifiers, training configuration, metrics, and artifact hashes. The latter remains future work.
+
+\section{Conclusion and Future Work}
+MergeLens provides a tested frontend and integration layer for maintainer-triggered PR triage. It loads real public GitHub PRs, preserves a text-only baseline, optionally includes public contributor metadata, reveals the outgoing request, and displays predictions with provenance and limitations. The frontend handles API failures, batch triage, session history, and stale asynchronous responses. Docker Compose and CI verify the presentation, API contract, PostgreSQL path, classifier module, and running-container boundary.
+
+The report deliberately does not claim a completed predictive product. Both the local heuristic and the current HTTP predictor are placeholders, and the trained classifier remains standalone. The next step is therefore not another visual feature, but a narrow backend adapter: unify raw-text preprocessing and tokenization, load a versioned checkpoint in the inference service, return artifact identity with each response, and add a browser-to-checkpoint end-to-end test. A complete reproducible run should then record data provenance, split identities, training parameters, per-class metrics, calibration, and model hashes. Contributor metadata should only be promoted beyond the optional Phase~2 path after a controlled comparison against the unchanged title-and-description baseline.
+
+%%% Selected previous reports using the same technical-report format
 \nocite{ModA-TR-2023SS-BDCC-TeamRot-CompVisPipeline}
 \nocite{ModA-TR-2023SS-BDCC-TeamBlau-NauticalNonsense}
-\nocite{ModA-TR-2023SS-BCN-TeamGruen-TorpedoTactics}
-\nocite{ModA-TR-2023SS-BCN-TeamCyan-Stockbird}
-\nocite{ModA-TR-2023SS-BCN-TeamBlau-FancyChess}
-\nocite{ModA-TR-2023WS-SWT-TeamRot-SGDb}
-\nocite{ModA-TR-2023WS-SWT-TeamGruen-OPCUANetzwerk}
-\nocite{ModA-TR-2022SS-WAE-TeamWeiss-WoIstMeinGeld}
-\nocite{ModA-TR-2022SS-BDCC-TeamWeiss-TwitterDash}
-\nocite{ModA-TR-2022SS-BDCC-TeamRot-Reddiment}
-\nocite{ModA-TR-2022SS-BDCC-TeamGruen-ExplosionGuy}
 \nocite{ModA-TR-2022SS-BDCC-TeamCyan-OTHWiki}
-\nocite{ModA-TR-2022WS-SWT-TeamGruen-Graphvio}
-\nocite{ModA-TR-2021SS-WAE-TeamWeiss-CovidDashboard}
-\nocite{ModA-TR-2021SS-WAE-TeamRot-FireForceDefense}
-\nocite{ModA-TR-2021SS-WAE-TeamGruen-MedPlanner}
 
-% ======== References =========
 \sloppy
 \printbibliography[notcategory=selfref]
-
 \end{document}
