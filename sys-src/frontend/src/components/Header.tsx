@@ -14,6 +14,8 @@ interface HeaderProps {
   healthStatus: InferenceHealthStatus | null;
   isCheckingHealth: boolean;
   onCheckHealth: () => Promise<void>;
+  includeContributorMetadata: boolean;
+  onIncludeContributorMetadataChange: (enabled: boolean) => void;
   activeStep: 1 | 2 | 3;
 }
 
@@ -35,6 +37,8 @@ export function Header({
   healthStatus,
   isCheckingHealth,
   onCheckHealth,
+  includeContributorMetadata,
+  onIncludeContributorMetadataChange,
   activeStep,
 }: HeaderProps) {
   return (
@@ -156,6 +160,25 @@ export function Header({
                   <code>GET /health</code>.
                 </p>
               )}
+            </div>
+
+            <div className="field-group">
+              <span className="field-label">Phase 2 Input</span>
+              <label className="toggle-row" htmlFor="include-contributor-metadata">
+                <input
+                  id="include-contributor-metadata"
+                  type="checkbox"
+                  checked={includeContributorMetadata}
+                  onChange={(event) => onIncludeContributorMetadataChange(event.target.checked)}
+                />
+                <span>
+                  Include available contributor metadata
+                  <small>
+                    Uses optional profile counts and account age when GitHub provides them. The
+                    title-and-description baseline remains available at all times.
+                  </small>
+                </span>
+              </label>
             </div>
 
             <div className="field-group">

@@ -400,6 +400,37 @@ pre {
   color: var(--text-secondary);
 }
 
+.toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+.toggle-row input {
+  margin: 3px 0 0;
+  accent-color: var(--accent-cyan);
+}
+
+.toggle-row span {
+  display: grid;
+  gap: 3px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.toggle-row small {
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
 .input-row {
   display: flex;
   gap: 10px;

@@ -9,10 +9,16 @@ import {
 interface PrPreviewCardProps {
   pr: PullRequestRecord | null;
   isEvaluating: boolean;
+  includeContributorMetadata: boolean;
   onEvaluate: () => Promise<void>;
 }
 
-export function PrPreviewCard({ pr, isEvaluating, onEvaluate }: PrPreviewCardProps) {
+export function PrPreviewCard({
+  pr,
+  isEvaluating,
+  includeContributorMetadata,
+  onEvaluate,
+}: PrPreviewCardProps) {
   const [viewMode, setViewMode] = useState<'description' | 'payload'>('description');
 
   if (!pr) {
@@ -29,11 +35,22 @@ export function PrPreviewCard({ pr, isEvaluating, onEvaluate }: PrPreviewCardPro
 
   const metrics = computeTextMetrics(pr.title, pr.description);
   const prKey = buildPullRequestKey(pr);
-  const exactModelPayload = JSON.stringify(
-    { title: pr.title.trim(), description: pr.description.trim() },
-    null,
-    2,
-  );
+  const metadata = includeContributorMetadata ? pr.contributorMetadata : null;
+  const exactModelPayload = JSON.stringify({
+    title: pr.title.trim(),
+    description: pr.description.trim(),
+    ...(metadata
+      ? {
+          user_followers: metadata.followers,
+          user_following: metadata.following,
+          user_public_repos: metadata.publicRepos,
+          user_public_gists: metadata.publicGists,
+          user_has_bio: metadata.hasBio,
+          user_has_public_email: metadata.hasPublicEmail,
+          account_age_days: metadata.accountAgeDays,
+        }
+      : {}),
+  }, null, 2);
 
   return (
     <section className="card pr-preview-card" aria-label="Pull request preview">
@@ -110,9 +127,14 @@ export function PrPreviewCard({ pr, isEvaluating, onEvaluate }: PrPreviewCardPro
       )}
 
       <div className="scope-banner">
-        <strong>Model input scope (text-only baseline):</strong> Only the PR <em>title</em> and{' '}
-        <em>description</em> are sent to <code>POST /predict</code>. Code diffs, repository files,
-        and contributor attributes are excluded.
+        <strong>Model input scope:</strong> The PR <em>title</em> and <em>description</em> are always
+        sent to <code>POST /predict</code>.{' '}
+        {includeContributorMetadata
+          ? metadata
+            ? 'Available contributor metadata is included as optional Phase 2 input.'
+            : 'Phase 2 metadata is enabled, but GitHub returned no usable contributor metadata.'
+          : 'Optional contributor metadata is disabled; the text-only baseline is active.'}{' '}
+        Code diffs and repository files are never sent.
       </div>
 
       <div className="description-box">
