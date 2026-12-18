@@ -1,24 +1,24 @@
 \PassOptionsToPackage{type=CC,modifier=by,version=4.0}{doclicense}
-\documentclass[conference,a4paper,flushend]{cs-techrep}
+\documentclass[conference,a4paper]{cs-techrep}
 \pdfoutput=1
 
 \addbibresource{embedded.bib}
 \addbibresource{webdev_commons.bib}
 \addbibresource{cpn_all_all.bib}
 
-\cstechrepAuthorListTex{Timo Gr\"af, Maria Lyoteva, Dominik Schwagerl, and Tsvetan Stanchev}
-\cstechrepAuthorListBib{Graef, Timo and Lyoteva, Maria and Schwagerl, Dominik and Stanchev, Tsvetan}
-\cstechrepTitleTex{MergeLens: Architecture and Integration of a Web-Based Pull Request Triage System}
-\cstechrepTitleBib{{MergeLens}: Architecture and Integration of a Web-Based Pull Request Triage System}
-\cstechrepDepartment{CyberLytics\-/Lab at the Department of Electrical Engineering, Media, and Computer Science}
+\cstechrepAuthorListTex{Timo Gr\"af, Maria Lyoteva, Dominik Schwagerl, Tsvetan Stanchev,\\ Christoph P.\ Neumann\,\orcidlink{0000-0002-5936-631X}}
+\cstechrepAuthorListBib{Graef, Timo and Lyoteva, Maria and Schwagerl, Dominik and Stanchev, Tsvetan and Neumann, Christoph P.}
+\cstechrepTitleTex{MergeLens: Eine React-/FastAPI-basierte Webanwendung zur transparenten Vorselektion von GitHub Pull Requests}
+\cstechrepTitleBib{{MergeLens}: Eine React-/FastAPI-basierte Webanwendung zur transparenten Vorselektion von GitHub Pull Requests}
+\cstechrepDepartment{CyberLytics\-/Lab an der Fakult\"at Elektrotechnik, Medien und Informatik}
 \cstechrepInstitution{Ostbayerische Technische Hochschule Amberg\-/Weiden}
-\cstechrepAddress{Amberg, Germany}
-\cstechrepType{Technical Report}
+\cstechrepAddress{Amberg, Deutschland}
+\cstechrepType{Technischer Bericht}
 \cstechrepYear{2026}
 \cstechrepMonth{12}
 \cstechrepNumber{ModA-TR-2026WS-BDT-TeamBlau-MergeLens}
-\cstechrepLang{english}
-\IEEEspecialpapernotice{\cstechrepType: \cstechrepNumber, December \cstechrepYear}
+\cstechrepLang{ngerman}
+\IEEEspecialpapernotice{\cstechrepType: \cstechrepNumber, Dezember \cstechrepYear}
 
 \filecontentsForceExpansion|[]
 \begin{filecontents*}[overwrite]{selfref.bib}
@@ -26,6 +26,7 @@
   author = {|cstechrepAuthorListBib},
   title = {\cstechrepTitleBib},
   institution = {\cstechrepInstitution, \cstechrepDepartment},
+  address = {\cstechrepAddress},
   type = {\cstechrepType},
   number = {\cstechrepNumber},
   year = {|cstechrepYear},
@@ -69,68 +70,62 @@
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
 \usepackage{enumitem}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{listings}
 \usepackage{xcolor}
 \setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
 \setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=2pt,parsep=0pt}
 \lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,
   backgroundcolor=\color{black!2},showstringspaces=false}
-\hyphenation{Merge-Lens Type-Script Fast-API Post-gre-SQL clas-si-fier}
+\hyphenation{Merge-Lens Type-Script Fast-API Post-gre-SQL Klas-si-fi-ka-tor Pull-Request}
 
 \begin{document}
 \selectlanguage{\cstechrepLang}
 \maketitle
 
 \begin{abstract}
-MergeLens is a web-based prototype for the early triage of GitHub pull requests. It retrieves real public pull requests and presents a maintainer-triggered estimate of the historically observed outcome using a stable inference contract. The implemented system separates an offline path for data acquisition, preprocessing, persistence, training, and evaluation from an online path consisting of a React/TypeScript frontend and a FastAPI service. This report focuses on the architecture, frontend, interface integration, deployment, and reproducible quality assurance. The browser-to-HTTP path is integrated and container-tested; however, the online predictor is intentionally marked as a placeholder, while the trained classifier remains a standalone backend component. This distinction prevents a functioning API contract from being misrepresented as completed model integration. The resulting frontend supports GitHub pull request retrieval, transparent request inspection, optional contributor metadata, explicit demo and live modes, session-level triage, error handling, and protection against stale asynchronous responses. Automated workflows verify the frontend, backend modules, PostgreSQL access, classifier tests, and the containerized frontend-to-inference contract. The remaining architectural gap is a verified adapter from raw request text through tokenization and a trained checkpoint to the HTTP response.
+MergeLens ist ein webbasierter Prototyp zur fr\"uhzeitigen Vorselektion von GitHub Pull Requests. Die Anwendung ruft reale, \"offentliche Pull Requests ab und stellt nach einer ausdr\"ucklich ausgel\"osten Bewertung eine Sch\"atzung des historisch beobachteten Ergebnisses dar. Der implementierte Entwurf trennt einen Offline-Pfad f\"ur Datenerfassung, Vorverarbeitung, Persistenz, Training und Evaluation von einem Online-Pfad aus React-/TypeScript-Frontend und FastAPI-Dienst. Dieser Bericht konzentriert sich auf Frontend, Schnittstellenintegration, Deployment und reproduzierbare Qualit\"atssicherung. Der Pfad vom Browser bis zur HTTP-Schnittstelle ist integriert und containerbasiert getestet. Der Online-Pr\"adiktor bleibt jedoch ausdr\"ucklich ein Platzhalter; der trainierte Klassifikator liegt als eigenst\"andiger Backend-Baustein vor. Damit wird ein funktionsf\"ahiger API-Vertrag nicht f\"alschlich als abgeschlossene Modellintegration dargestellt. Das Frontend unterst\"utzt den Abruf von Pull Requests, transparente Einsicht in Modellanfragen, optionale Metadaten, getrennte Demo- und Live-Modi, sitzungsbezogene Vorselektion, Fehlerbehandlung und Schutz vor veralteten asynchronen Antworten. Automatisierte Abl\"aufe pr\"ufen Frontend, Backend-Module, PostgreSQL-Zugriff, Klassifikatortests und den containerisierten Vertrag zwischen Frontend und Inferenzdienst. Die verbleibende Architekturl\"ucke ist ein verifizierter Adapter von Rohtext \"uber Tokenisierung und trainierten Checkpoint bis zur HTTP-Antwort.
 \end{abstract}
 
 \begin{IEEEkeywords}
-pull request triage; React; TypeScript; FastAPI; PostgreSQL; continuous integration; software architecture; machine learning integration.
+Pull-Request-Vorselektion; React; TypeScript; FastAPI; PostgreSQL; Continuous Integration; Softwarearchitektur; Machine Learning.
 \end{IEEEkeywords}
 
-\section{Introduction and Objectives}
-Maintainers of active software repositories must decide which pull requests (PRs) deserve early attention. A full review can involve repository context, source changes, tests, and project-specific policies. MergeLens explores a deliberately narrower question: whether the title and description of a historical PR contain enough signal to support an initial triage step. A positive class denotes a historically merged PR, whereas the negative class denotes a PR closed without merging. This historical label is a practical learning signal; it is neither a measure of code quality nor an explanation of the maintainer's decision.
+\section{Einleitung und Zielsetzung}
+Betreuende aktiver Software-Repositorys m\"ussen entscheiden, welche Pull Requests (PRs) fr\"uhzeitig Aufmerksamkeit erhalten sollen. Eine vollst\"andige Begutachtung kann Repository-Kontext, Quelltext\"anderungen, Tests und projektspezifische Regeln einbeziehen. MergeLens untersucht bewusst eine engere Fragestellung: Enthalten Titel und Beschreibung eines historischen PRs gen\"ugend Signal f\"ur eine erste Vorselektion? Die positive Klasse bezeichnet einen historisch zusammengef\"uhrten PR, die negative Klasse einen ohne Zusammenf\"uhrung geschlossenen PR. Dieses historische Label ist ein praktikables Lernsignal, aber weder ein Qualit\"atsurteil \"uber den Quelltext noch eine Erkl\"arung der Entscheidung.
 
-The system is designed as a decision-support interface. It does not merge, close, accept, or reject a PR. The maintainer selects a PR and explicitly starts an evaluation. The result is displayed together with its provenance, probability, model version, latency, and a disclaimer. This report documents the implementation state as of main commit \texttt{d7efbbb}. Its main contribution is a traceable integration architecture that distinguishes implemented interfaces from standalone backend modules and placeholders.
+Die Anwendung dient als Entscheidungsunterst\"utzung. Sie f\"uhrt PRs weder zusammen noch schlie\ss t, akzeptiert oder verwirft sie. Nutzende w\"ahlen einen PR und starten die Bewertung ausdr\"ucklich. Das Ergebnis wird zusammen mit Wahrscheinlichkeit, Modellversion, Latenz, Herkunft und einem Hinweis auf die begrenzte Aussagekraft angezeigt. Der Bericht beschreibt den Stand der integrierten Basis \texttt{d7efbbb}. Sein Schwerpunkt ist eine nachvollziehbare Integrationsarchitektur, die integrierte Schnittstellen, eigenst\"andig implementierte Backend-Bausteine und Platzhalter klar unterscheidet.
 
-The objectives are:
+Ziele der Umsetzung sind:
 \begin{itemize}
-  \item retrieve real public PRs through GitHub's REST API \cite{github-rest-api};
-  \item preserve a text-only baseline based on title and description;
-  \item provide a stable, strictly validated HTTP inference contract;
-  \item make the exact model request visible before evaluation;
-  \item remain usable when optional contributor metadata is unavailable;
-  \item prevent delayed responses from being assigned to the wrong visible PR;
-  \item support reproducible local deployment and automated verification; and
-  \item document remaining model-integration gaps without overstating predictive quality.
+  \item reale \"offentliche PRs \"uber die GitHub REST API abzurufen \cite{github-rest-api};
+  \item einen textbasierten Ausgangspunkt aus Titel und Beschreibung beizubehalten;
+  \item einen stabilen und streng validierten HTTP-Vertrag f\"ur Inferenz bereitzustellen;
+  \item die tats\"achlich versendete Modellanfrage vor der Bewertung sichtbar zu machen;
+  \item bei fehlenden optionalen Metadaten nutzbar zu bleiben;
+  \item versp\"atete Antworten nicht dem falschen sichtbaren PR zuzuordnen;
+  \item lokale Bereitstellung und automatisierte Verifikation reproduzierbar zu machen; sowie
+  \item verbleibende Modellintegrationsl\"ucken ohne erfundene Qualit\"atskennzahlen zu dokumentieren.
 \end{itemize}
 
-\section{Problem Space and Requirements}
-The problem statement and the implementation are deliberately separated. Requirements describe observable behavior and quality goals, while technology choices belong to the architecture. This avoids turning decisions such as PostgreSQL, FastAPI, or Docker into artificial user requirements.
+\section{Vorgehensweise und Architekturziele}
+Die Entwicklung trennt beobachtbares Verhalten von technischen Entscheidungen. Im Online-Ablauf wird eine vollst\"andige GitHub-PR-URL oder die Kurzform \texttt{owner/repository\#number} eingegeben. Die Anwendung ruft den PR ab, zeigt relevante Daten und wertet ihn erst nach einer expliziten Aktion aus. Eine erfolgreiche Antwort umfasst die vorhergesagte historische Klasse, $P(\mathrm{merged})$, Modellidentit\"at und Latenz. Ung\"ultige Eingaben sowie Fehler von GitHub, Validierung, Netzwerk oder Inferenzdienst werden sichtbar behandelt.
 
-For the online workflow, a maintainer must be able to enter a full GitHub PR URL or the compact form \texttt{owner/repository\#number}. The system retrieves the PR, displays relevant metadata, and only evaluates it after an explicit action. Successful inference must show the predicted historical outcome, $P(\mathrm{merged})$, model identity, and latency. Failures from invalid input, GitHub, validation, connectivity, or the inference service must be visible and actionable.
+Ein zentrales Korrektheitsziel betrifft asynchrone Interaktion: L\"auft die Bewertung von PR~A noch, w\"ahrend PR~B geladen wird, darf die sp\"atere Antwort zu A nicht die sichtbare Ansicht von B \"uberschreiben. Ebenso darf ein Fehler beim Abruf optionaler Profilinformationen den textbasierten Ausgangspunkt nicht blockieren. Ein optionales GitHub-Token verbleibt im Browserspeicher, wird nicht persistent gespeichert und nicht an den MergeLens-Inferenzdienst gesendet.
 
-A central correctness requirement concerns asynchronous interaction. If evaluation of PR~A is still running while PR~B is loaded, the eventual result for A must not overwrite the visible panel for B. Another requirement is graceful degradation: failure to retrieve optional public profile metadata must not block the title-and-description baseline. Security scope is intentionally limited to public GitHub data. An optional token is kept in browser memory and is neither persisted nor sent to the MergeLens inference service.
+Der umfassendere Offline-Pfad basiert auf historischen GitHub-Ereignissen aus GH Archive \cite{gharchive}. Vorgesehen sind Erfassung, Anreicherung, Persistenz, Vorverarbeitung, Datensatzaufteilung, Training, Evaluation und Erzeugung eines Modellartefakts. Die Repository-Bausteine sind separat testbar, belegen derzeit aber keinen vollst\"andig nachvollziehbaren Durchlauf von Rohdaten bis zu einem online ausgelieferten trainierten Checkpoint.
 
-The broader system includes an offline path based on historical GitHub events from GH Archive \cite{gharchive}. Its intended stages are acquisition, enrichment, persistence, preprocessing, dataset splitting, training, evaluation, and model artifact production. A complete acceptance claim requires one traceable execution from raw data to the served checkpoint. The current repository contains the stages as separately testable modules, but it does not yet demonstrate that complete trained end-to-end path.
+Die Architektur folgt vier Leitentscheidungen:
+\begin{itemize}
+  \item \textbf{Trennung von Offline- und Online-Verarbeitung:} Browseranfragen starten kein Training. Datenaufbereitung und Training sind Stapelverarbeitung; interaktive Inferenz konsumiert ein versioniertes Modellartefakt.
+  \item \textbf{Stabile modellunabh\"angige Schnittstelle:} Der Browser sendet JSON und importiert keine Backend- oder Modellpakete. Ein Klassifikator kann bei stabilem Vertrag ausgetauscht werden.
+  \item \textbf{Expliziter Implementierungsstatus:} Grenzen werden als integriert, eigenst\"andig implementiert, Platzhalter/Mock oder geplant/L\"ucke bezeichnet. Ein integrierter HTTP-Vertrag impliziert keinen integrierten Checkpoint.
+  \item \textbf{Reproduzierbare Verifikation:} Installation, Tests, Builds, Datenbankpr\"ufungen und Containervertr\"age laufen automatisiert mit GitHub Actions \cite{github-actions}. Unvereinbare Python-Abh\"angigkeitsr\"aume bleiben getrennt.
+\end{itemize}
+Die Darstellung orientiert sich an Kontext-, Container- und Bausteinsichten des C4-Modells \cite{c4model}. Zielumgebung ist eine lokale Entwicklungs- und Demonstrationsumgebung, kein geh\"arteter \"offentlicher Cloud-Dienst.
 
-\section{Architectural Goals and Constraints}
-The architecture follows four formative decisions.
-
-\textbf{Separation of offline and online processing:} Ordinary browser requests never trigger model training. Data preparation and training are batch concerns, whereas interactive inference consumes a versioned model artifact.
-
-\textbf{Stable model-independent interface:} The browser submits a JSON document rather than importing backend or model packages. A classifier can therefore be replaced without rewriting the presentation layer, provided that the contract remains stable.
-
-\textbf{Explicit implementation status:} Components are classified as \emph{integrated}, \emph{implemented standalone}, \emph{placeholder/mock}, or \emph{planned/gap}. Integration is always stated at a specific boundary. For example, an integrated browser-to-HTTP contract does not imply integration of a trained checkpoint.
-
-\textbf{Reproducible verification:} Dependency installation, tests, builds, database checks, and container contracts are automated using GitHub Actions \cite{github-actions}. Different Python dependency spaces are isolated instead of forcing all backend components into one environment.
-
-The system is described using context, container, and component views inspired by the C4 model \cite{c4model}. The deployment target is a local development and demonstration environment rather than a hardened public cloud service.
-
-\section{System Architecture}
-\subsection{Context and Container View}
-Figure~\ref{fig:containers} separates the maintainer-facing online path from the data and model development path. GitHub and GH Archive are external systems. The frontend is the primary interaction point. PostgreSQL stores extracted and prepared records. The classifier is launched through a training profile and is not part of the ordinary online startup path.
+\section{Bausteinsicht}
+Abbildung~\ref{fig:containers} trennt den interaktiven Online-Pfad vom Daten- und Modellentwicklungspfad. GitHub und GH Archive sind externe Systeme. Das Frontend bildet den prim\"aren Interaktionspunkt. PostgreSQL speichert erfasste und vorbereitete Datens\"atze. Der Klassifikator wird \"uber ein Trainingsprofil gestartet und geh\"ort nicht zum regul\"aren Online-Start.
 
 \begin{figure}[t]
 \centering
@@ -143,11 +138,11 @@ Figure~\ref{fig:containers} separates the maintainer-facing online path from the
   arr/.style={-{Latex[length=1.5mm]},thin,draw=black!70}
 ]
 \node[ext] (github) at (0,0) {GitHub REST API};
-\node[box] (ui) at (3.0,0) {React/TypeScript Frontend};
-\node[box] (api) at (6.0,0) {FastAPI Inference Contract};
-\node[gap] (adapter) at (6.0,-1.15) {Raw Text / Tokenizer / Checkpoint Adapter};
-\node[box] (model) at (6.0,-2.30) {Standalone Classifier};
-\node[box] (prep) at (3.0,-2.30) {Preprocessing};
+\node[box] (ui) at (3.0,0) {React-/TypeScript-Frontend};
+\node[box] (api) at (6.0,0) {FastAPI-Inferenzvertrag};
+\node[gap] (adapter) at (6.0,-1.15) {Rohtext-/Tokenizer-/Checkpoint-Adapter};
+\node[box] (model) at (6.0,-2.30) {Eigenst\"andiger Klassifikator};
+\node[box] (prep) at (3.0,-2.30) {Vorverarbeitung};
 \node[box] (db) at (0,-2.30) {PostgreSQL};
 \node[ext] (archive) at (0,-1.15) {GH Archive};
 \draw[arr] (github) -- (ui);
@@ -158,92 +153,78 @@ Figure~\ref{fig:containers} separates the maintainer-facing online path from the
 \draw[arr] (db) -- (prep);
 \draw[arr] (prep) -- (model);
 \end{tikzpicture}
-\caption{Implemented containers and the remaining trained-inference adapter (dashed).}
+\caption{Implementierte Bausteine und verbleibender Adapter zur trainierten Inferenz (gestrichelt).}
 \label{fig:containers}
 \end{figure}
 
-\subsection{Online Contract}
-The FastAPI application \cite{fastapi} exposes \texttt{GET /health} and \texttt{POST /predict}. Requests contain non-empty \texttt{title} and \texttt{description} fields. Seven contributor attributes can be added optionally: follower and following counts, public repository and gist counts, presence of a biography and public email, and account age in days. Unknown fields are rejected by the Pydantic schema \cite{pydantic}. The canonical response contains \texttt{predicted\_class}, \texttt{merge\_probability}, \texttt{model\_version}, and \texttt{latency\_ms}.
+\subsection{Frontend}
+Die Pr\"asentationsschicht verwendet React \cite{react}, TypeScript \cite{typescript} und Vite \cite{vite}. Die Wurzelkomponente koordiniert Dom\"anendienste und kleine Darstellungskomponenten, statt API-Details in die Oberfl\"ache einzubetten. Der GitHub-Client verarbeitet vollst\"andige URLs und Kurzbezeichner, ruft einzelne PRs oder offene PRs eines Repositorys ab und bildet API-Objekte auf einen internen Typ ab. Dieser enth\"alt Repository, PR-Nummer, Zustand, Titel, nullable Beschreibung, Autor, Labels und Zeitstempel. Fehlende Beschreibungen bleiben explizit erhalten.
 
-The frontend deliberately accepts a small set of legacy response aliases but normalizes them into one internal representation. It verifies that the merge probability lies in $[0,1]$. If service latency is missing, the browser reports measured round-trip time instead. The live service currently returns a placeholder prediction. Consequently, successful HTTP integration must not be interpreted as measured model quality.
+Nach erfolgreichem PR-Abruf versucht eine zweite, nicht kritische Anfrage, \"offentliche Profilmetadaten des Autors zu laden. Ratenbegrenzung oder fehlende Felder machen den PR nicht ung\"ultig; Abwesenheit wird nicht stillschweigend in Null oder \texttt{false} umgedeutet.
 
-\subsection{Offline and Data Boundary}
-The repository contains data-collection, preprocessing, database, and classifier modules. PostgreSQL \cite{postgresql} supports schema initialization, import, repository access, and source verification. The preprocessing module produces normalized text and data partitions. The standalone classifier expects tokenized fields such as \texttt{input\_ids} and \texttt{attention\_mask}. The missing boundary is a single verified transformation from the preprocessing output through the classifier tokenizer and saved checkpoint into the FastAPI response.
+MergeLens bietet zwei deutlich gekennzeichnete Modi. Der Demo-Modus berechnet eine deterministische lokale Heuristik und bezeichnet sich als \texttt{local-demo-heuristic-v0 (placeholder)}. Der Live-Modus sendet JSON an den konfigurierten FastAPI-Endpunkt. Beide liefern denselben internen Ergebnistyp. Die Basisanfrage enth\"alt stets Titel und Beschreibung. Ein standardm\"a\ss ig deaktivierter Phase-2-Schalter kann vorhandene Metadaten erg\"anzen. Eine \emph{Model JSON}-Ansicht zeigt den exakten Payload und verhindert, dass Zusatzdaten das Basisszenario unbemerkt ver\"andern.
 
-This report therefore treats the backend as an architectural blueprint with implemented standalone parts. It does not claim that a raw historical record can already be reproduced through training and served inference in one command, nor does it report accuracy, precision, recall, or F1 values without a reviewed run artifact.
+Jede Bewertung erh\"alt eine monoton steigende Anfragekennung. Das Laden eines anderen PRs invalidiert die aktive Kennung. Eine sp\"atere Antwort darf im zugeh\"origen Sitzungseintrag gespeichert werden, aktualisiert die sichtbare Ergebnisansicht aber nur, wenn ihre Kennung noch aktiv ist. Erfolgreiche Bewertungen zeigen Klasse, $P(\mathrm{merged})$, Modellversion, Latenz und einen Hinweis, dass das Resultat keine Entscheidung ersetzt. Ausgewertete PRs verbleiben als filter- und sortierbare Sitzungsliste im Browser. Zusammenfassungen dieser Sitzung sind weder persistente Analytik noch Modellg\"utema\ss e.
 
-\section{Frontend Design and Implementation}
-The presentation tier is implemented with React \cite{react}, TypeScript \cite{typescript}, and Vite \cite{vite}. The root component coordinates domain services and small presentation components rather than embedding API details into the visual layer.
+\subsection{API}
+Die FastAPI-Anwendung \cite{fastapi} stellt \texttt{GET /health} und \texttt{POST /predict} bereit. Anfragen enthalten nicht leere Felder \texttt{title} und \texttt{description}. Optional k\"onnen sieben Merkmale hinzukommen: Anzahl der Follower und gefolgten Konten, \"offentliche Repositorys und Gists, Vorhandensein von Biografie und \"offentlicher E-Mail-Adresse sowie Kontoalter in Tagen. Das Pydantic-Schema \cite{pydantic} weist unbekannte Felder zur\"uck. Die kanonische Antwort enth\"alt \texttt{predicted\_class}, \texttt{merge\_probability}, \texttt{model\_version} und \texttt{latency\_ms}.
 
-\subsection{Pull Request Retrieval}
-The GitHub client parses complete URLs and compact identifiers, retrieves a single PR, and can list open PRs for a repository. API objects are mapped to an internal type containing repository identity, PR number, state, title, nullable description, author, labels, and timestamps. Empty descriptions remain explicit because historical PRs may not provide usable text.
+Das Frontend akzeptiert wenige historische Antwortaliasnamen, normalisiert sie jedoch auf eine Darstellung und pr\"uft die Wahrscheinlichkeit auf das Intervall $[0,1]$. Fehlt die serverseitige Latenz, zeigt es die im Browser gemessene Umlaufzeit. Der Live-Dienst liefert derzeit ausdr\"ucklich eine Platzhaltervorhersage. Eine erfolgreiche HTTP-Integration ist daher kein Nachweis von Modellg\"ute oder trainierter Online-Inferenz.
 
-After the PR request succeeds, a second request attempts to retrieve public author-profile metadata. That request is intentionally non-critical: rate limiting, a missing profile, or unavailable fields do not invalidate the PR. Missing values remain absent rather than being silently converted to zero or false.
+\subsection{Persistenz}
+PostgreSQL \cite{postgresql} unterst\"utzt Schemainitialisierung, Import, Repository-Zugriff und Quellenpr\"ufung. Die Vorverarbeitung erzeugt normalisierten Text und Datensatzpartitionen. Der eigenst\"andige Klassifikator erwartet bereits tokenisierte Felder wie \texttt{input\_ids} und \texttt{attention\_mask}. Es fehlt eine gemeinsam verifizierte Transformation von der Vorverarbeitung \"uber Tokenizer und gespeicherten Checkpoint bis zur FastAPI-Antwort.
 
-\subsection{Evaluation Modes and Transparent Input}
-MergeLens provides two clearly labeled execution modes. Demo mode computes a deterministic local heuristic and identifies itself as \texttt{local-demo-heuristic-v0 (placeholder)}. Live mode sends the JSON request to the configured FastAPI endpoint. The modes use the same internal result type, enabling interface development and demonstrations before trained online inference is available.
+Das Backend wird deshalb als Architekturentwurf mit eigenst\"andig implementierten Teilen eingeordnet. Der Bericht behauptet weder einen bereits reproduzierbaren Trainings- und Serving-Durchlauf in einem Befehl noch Genauigkeit, Precision, Recall oder F1-Werte ohne gepr\"uftes Laufartefakt.
 
-The baseline request always consists of title and description. A disabled-by-default Phase~2 switch can add available contributor metadata. The PR preview exposes a \emph{Model JSON} view containing the exact outgoing payload. This design makes experiments inspectable and prevents metadata from silently changing the baseline.
+\section{Entwicklungswerkzeuge und Deployment}
+Docker \cite{docker} und Docker Compose \cite{docker-compose} beschreiben vier Dienste: Frontend, Inferenz, PostgreSQL und einen profilgebundenen Klassifikator. Das Frontend wird gebaut und durch Nginx ausgeliefert. Build-Argumente konfigurieren GitHub- und Inferenz-URLs sowie den anf\"anglichen Modus. Der Inferenzdienst wird standardm\"a\ss ig nur auf der Loopback-Schnittstelle ver\"offentlicht und besitzt einen Healthcheck. PostgreSQL~17 nutzt ein benanntes Datenvolume und ein Initialisierungsskript; das Passwort muss \"uber die Umgebung gesetzt werden.
 
-\subsection{Asynchronous State Correctness}
-Each evaluation receives a monotonically increasing request identifier. Loading another PR invalidates the currently active identifier. When a response arrives, it may still be recorded in the session entry that initiated it, but it updates the visible prediction panel only if its identifier is still active. A regression test deliberately resolves an older request after a newer PR has been selected and verifies that the display remains associated with the newer PR.
+Der Klassifikator geh\"ort zum Compose-Profil \texttt{training}. Damit startet eine normale Online-Demonstration nicht unbeabsichtigt eine aufwendige Trainingslast. Compose belegt Netzwerk- und Prozessintegration, ersetzt aber kein wissenschaftliches Experimentprotokoll. Produktionsh\"artung, Authentifizierung, TLS-Terminierung, zentrale Geheimnisverwaltung und ein \"offentlicher Cloud-Betrieb liegen au\ss erhalb des derzeitigen Umfangs.
 
-\subsection{Maintainer-Facing Results}
-A successful evaluation shows the predicted class, a probability gauge for $P(\mathrm{merged})$, model version, latency, and a non-authority disclaimer. Evaluated PRs are retained in browser memory as a filterable, score-ranked session queue. Aggregate cards show evaluation count, likely-merged ratio, average score, and average latency. These values summarize the current browser session; they are not persisted analytics and are not model-evaluation metrics.
+Git dient der Versionsverwaltung; die automatisierte Pr\"ufung wird mit GitHub Actions umgesetzt. Frontend und Backend werden dabei nicht k\"unstlich in eine gemeinsame Abh\"angigkeitsumgebung gezwungen. Diese Trennung entspricht den Bausteingrenzen und macht Fehlerquellen eindeutiger.
 
-\section{Deployment and Integration}
-Docker \cite{docker} and Docker Compose \cite{docker-compose} define four services: frontend, inference, PostgreSQL, and a profile-gated classifier. The frontend is compiled and served through Nginx. Build arguments configure GitHub and inference URLs as well as the initial execution mode. The inference service is published on loopback by default and includes a health check. PostgreSQL~17 uses a named data volume and an initialization script; its password must be supplied explicitly through the environment.
+\section{Qualit\"atssicherung}
+Frontend-Tests mit Vitest \cite{vitest} pr\"ufen den gesamten Oberfl\"achenablauf mit kontrollierten GitHub- und Inferenzantworten. Abgedeckt sind Eingabeparsing, PR-Abbildung, fehlende Beschreibungen, GitHub-Fehler, Live-Modus-Fehler, Antwortnormalisierung, Wahrscheinlichkeitsvalidierung, Listen offener PRs, Stapelbewertung und das Szenario einer veralteten Antwort. Reine Formatierertests pr\"ufen Darstellungstransformationen unabh\"angig.
 
-The classifier is part of the \texttt{training} profile. This prevents a normal online demonstration from implicitly starting an expensive training workload. Similarly, Compose proves network and process integration, but it does not constitute a scientific experiment record. Production hardening, authentication, TLS termination, centralized secret management, and public cloud operation are outside the current deployment scope.
+Der Frontend-Workflow installiert Abh\"angigkeiten mit \texttt{npm ci}, f\"uhrt TypeScript-Pr\"ufung und Tests aus und erzeugt den Vite-Produktionsbuild. Damit reicht ein erfolgreicher UI-Test allein nicht aus; Typ- oder Buildfehler blockieren ebenfalls.
 
-\section{Verification and Quality Assurance}
-\subsection{Frontend Verification}
-Frontend tests use Vitest \cite{vitest} and exercise the complete UI flow with controlled GitHub and inference responses. Covered behavior includes input parsing, PR mapping, missing descriptions, GitHub failures, live-mode errors, response normalization, probability validation, open-PR listing, batch evaluation, and the stale-response scenario. Pure formatter tests verify presentation-level transformations independently.
-
-The frontend workflow runs on relevant pushes and pull requests. It installs dependencies with \texttt{npm ci}, performs the TypeScript check, executes tests, and produces the Vite production build. This makes a successful UI test insufficient on its own: type and build failures also block the workflow.
-
-\subsection{Backend and Container Verification}
-The backend workflow uses three isolated jobs. The core job starts PostgreSQL~17 and executes data-collection, preprocessing, inference, and database suites. Database verification tests therefore run against an actual service instead of being permanently skipped. A second job installs the classifier's Linux/CPU dependency set and executes its tests independently. This isolation is required because backend components currently use incompatible dependency pins.
-
-The third job builds and starts the frontend, inference, and database services through Compose. It verifies inference health, frontend reachability, and a real \texttt{POST /predict} request. The response is checked for its schema, supported class, probability range, and model version. This is an end-to-end deployment-contract test from HTTP client to running containers. It intentionally does not prove that the response originated from a trained checkpoint.
+Der Backend-Workflow verwendet drei isolierte Jobs. Der Kernjob startet PostgreSQL~17 und f\"uhrt Tests f\"ur Datenerfassung, Vorverarbeitung, Inferenz und Datenbankzugriff aus. Ein zweiter Job installiert die Linux-/CPU-Abh\"angigkeiten des Klassifikators und pr\"uft dessen Tests separat, weil derzeit nicht alle Backend-Komponenten dieselben Paketversionen verwenden k\"onnen. Der dritte Job baut und startet Frontend, Inferenz und Datenbank mit Compose. Er pr\"uft Health-Endpunkt, Erreichbarkeit des Frontends und eine reale Anfrage an \texttt{POST /predict}. Kontrolliert werden Schema, unterst\"utzte Klasse, Wahrscheinlichkeitsbereich und Modellversion. Dies ist ein End-to-End-Test des Deploymentvertrags zwischen HTTP-Client und laufenden Containern, aber kein Beleg f\"ur eine Antwort aus einem trainierten Checkpoint.
 
 \begin{table}[t]
-\caption{Verified boundaries on the documented main baseline.}
+\caption{Verifizierte Grenzen der dokumentierten Integrationsbasis.}
 \label{tab:verification}
 \centering
 \scriptsize
-\begin{tabular}{p{0.25\columnwidth}p{0.18\columnwidth}p{0.32\columnwidth}}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.25\columnwidth}>{\raggedright\arraybackslash}p{0.18\columnwidth}>{\raggedright\arraybackslash}p{0.32\columnwidth}}
 \toprule
-Boundary & Status & Automated evidence \\
+Grenze & Status & Automatisierter Nachweis \\
 \midrule
-GitHub data to UI & Integrated & Frontend service and UI tests \\
-UI to inference HTTP & Integrated & Client tests and Compose contract \\
-PostgreSQL repository & Integrated & PostgreSQL-backed CI tests \\
-Classifier module & Standalone & Isolated classifier CI job \\
-Checkpoint to FastAPI & Gap & No trained E2E adapter/test \\
+GitHub-Daten zur UI & Integriert & Frontend-Service- und UI-Tests \\
+UI zur Inferenz-HTTP-API & Integriert & Clienttests und Compose-Vertrag \\
+PostgreSQL-Repository & Integriert & PostgreSQL-gest\"utzte CI-Tests \\
+Klassifikatorbaustein & Eigenst\"andig & Isolierter Klassifikator-CI-Job \\
+Checkpoint zu FastAPI & L\"ucke & Kein trainierter E2E-Adapter/Test \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Discussion and Lessons Learned}
-\textbf{Interface integration is not model integration.} A valid schema, reachable endpoint, and green container test are necessary but insufficient evidence that a trained model serves the response. Recording this boundary explicitly prevented the placeholder from being presented as an achieved classifier result.
+\section{Diskussion}
+\textbf{Schnittstellenintegration ist keine Modellintegration.} Ein g\"ultiges Schema, ein erreichbarer Endpunkt und ein erfolgreicher Containertest sind notwendige, aber nicht hinreichende Nachweise daf\"ur, dass ein trainiertes Modell die Antwort erzeugt. Die explizite Benennung dieser Grenze verhindert, dass der Platzhalter als erreichtes Klassifikationsergebnis erscheint.
 
-\textbf{Asynchrony can violate domain correctness.} A response may be technically valid but displayed for the wrong PR. The request-identifier mechanism and its regression test address this user-visible integrity risk.
+\textbf{Asynchronit\"at kann fachliche Korrektheit verletzen.} Eine technisch g\"ultige Antwort kann beim falschen PR angezeigt werden. Anfragekennungen und ein Regressionstest adressieren dieses sichtbare Integrit\"atsrisiko.
 
-\textbf{Optional data should degrade gracefully.} Profile metadata may be unavailable because of API limits or incomplete accounts. Keeping the baseline independent prevents an enrichment failure from blocking the primary workflow.
+\textbf{Optionale Daten m\"ussen kontrolliert degradieren.} Profilmetadaten k\"onnen wegen API-Limits oder unvollst\"andiger Konten fehlen. Die unabh\"angige Textbasis verhindert, dass eine fehlgeschlagene Anreicherung den Hauptablauf blockiert.
 
-\textbf{Transparent payloads improve collaboration.} Showing the exact request gives frontend, API, and model developers a shared observable artifact. It also exposes whether an experiment uses only text or includes Phase~2 metadata.
+\textbf{Transparente Payloads verbessern die Zusammenarbeit.} Die sichtbare Anfrage gibt Frontend-, API- und Modellentwicklung ein gemeinsames beobachtbares Artefakt. Zugleich wird erkennbar, ob ein Versuch nur Text oder auch Phase-2-Metadaten nutzt.
 
-\textbf{CI environments should reflect component boundaries.} The project does not hide incompatible backend dependency sets inside one environment. Separate jobs provide clearer failures and allow the classifier and database paths to evolve independently.
+\textbf{Reproduzierbarkeit besitzt Abstufungen.} Wiederholbare Installation und Vertragstests schaffen technische Reproduzierbarkeit. Wissenschaftliche Reproduzierbarkeit verlangt zus\"atzlich unver\"anderliche Datenherkunft, Seeds, Split-Identit\"aten, Trainingskonfiguration, Metriken und Artefakthashes. Dieser Nachweis bleibt zuk\"unftige Arbeit.
 
-\textbf{Reproducibility has levels.} Repeatable dependency installation and contract tests provide engineering reproducibility. Scientific reproducibility additionally requires immutable data provenance, seeds, split identifiers, training configuration, metrics, and artifact hashes. The latter remains future work.
+\section{Fazit und Ausblick}
+MergeLens stellt ein getestetes Frontend und eine Integrationsschicht f\"ur die nutzergesteuerte Vorselektion von PRs bereit. Die Anwendung l\"adt reale \"offentliche GitHub-PRs, bewahrt eine textbasierte Ausgangslage, kann optionale \"offentliche Metadaten erg\"anzen, zeigt die ausgehende Anfrage und stellt Ergebnisse mit Herkunft und Einschr\"ankungen dar. Das Frontend behandelt API-Fehler, Stapelverarbeitung, Sitzungshistorie und veraltete asynchrone Antworten. Docker Compose und CI pr\"ufen Pr\"asentation, API-Vertrag, PostgreSQL-Pfad, Klassifikatorbaustein und die Grenze zwischen laufenden Containern.
 
-\section{Conclusion and Future Work}
-MergeLens provides a tested frontend and integration layer for maintainer-triggered PR triage. It loads real public GitHub PRs, preserves a text-only baseline, optionally includes public contributor metadata, reveals the outgoing request, and displays predictions with provenance and limitations. The frontend handles API failures, batch triage, session history, and stale asynchronous responses. Docker Compose and CI verify the presentation, API contract, PostgreSQL path, classifier module, and running-container boundary.
+Der Bericht beansprucht bewusst kein fertiges Vorhersageprodukt. Sowohl die lokale Heuristik als auch der aktuelle HTTP-Pr\"adiktor sind Platzhalter; der trainierte Klassifikator bleibt eigenst\"andig. Der n\"achste Schritt ist daher kein weiteres Oberfl\"achenmerkmal, sondern ein schmaler Backend-Adapter: Rohtextvorverarbeitung und Tokenisierung vereinheitlichen, einen versionierten Checkpoint im Inferenzdienst laden, die Artefaktidentit\"at mit jeder Antwort ausgeben und einen End-to-End-Test vom Browser bis zum Checkpoint erg\"anzen. Ein vollst\"andiger reproduzierbarer Lauf muss danach Datenherkunft, Split-Identit\"aten, Trainingsparameter, klassenbezogene Metriken, Kalibrierung und Modellhashes festhalten. Optionale Metadaten sollten erst nach einem kontrollierten Vergleich mit der unver\"anderten Titel-/Beschreibungsbasis \"uber Phase~2 hinaus verwendet werden.
 
-The report deliberately does not claim a completed predictive product. Both the local heuristic and the current HTTP predictor are placeholders, and the trained classifier remains standalone. The next step is therefore not another visual feature, but a narrow backend adapter: unify raw-text preprocessing and tokenization, load a versioned checkpoint in the inference service, return artifact identity with each response, and add a browser-to-checkpoint end-to-end test. A complete reproducible run should then record data provenance, split identities, training parameters, per-class metrics, calibration, and model hashes. Contributor metadata should only be promoted beyond the optional Phase~2 path after a controlled comparison against the unchanged title-and-description baseline.
-
-%%% Selected previous reports using the same technical-report format
+%%% Ausgew\"ahlte fr\"uhere Berichte im selben technischen Berichtsformat
 \nocite{ModA-TR-2023SS-BDCC-TeamRot-CompVisPipeline}
 \nocite{ModA-TR-2023SS-BDCC-TeamBlau-NauticalNonsense}
 \nocite{ModA-TR-2022SS-BDCC-TeamCyan-OTHWiki}
