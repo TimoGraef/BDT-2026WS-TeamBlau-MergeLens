@@ -9,7 +9,7 @@ on:
       - "sys-src/docker-compose.yml"
       - ".github/workflows/backend-ci.yml"
   push:
-    branches: [main, bugfix/backend-test-discovery, ci/backend-checks]
+    branches: [main]
     paths:
       - "sys-src/backend/**"
       - "sys-src/database/**"
