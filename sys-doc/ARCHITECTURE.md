@@ -6,7 +6,7 @@
 
 **Last reviewed:** 2026-12-18
 
-**Repository baseline:** audited `main` commit `2e65783`
+**Repository baseline:** audited `main` commit `6a1c1e9`
 
 This document describes how MergeLens realizes the requirements in [REQUIREMENTS.md](REQUIREMENTS.md). It records implementation structure, technologies, interfaces, deployment boundaries and current integration status. It does not introduce new business requirements.
 
@@ -288,6 +288,7 @@ flowchart TB
 | React frontend | `sys-src/frontend/` | `INTEGRATED` |
 | GitHub API adapter | `sys-src/frontend/src/services/githubApi.ts` | `INTEGRATED` |
 | Default local demo evaluator and live API client | `sys-src/frontend/src/services/inferenceApi.ts` | `PLACEHOLDER/MOCK` + `INTEGRATED` contract |
+| Optional Phase 2 input and exact request preview | frontend settings, preview card and inference client | `INTEGRATED`; text-only baseline remains default |
 | Frontend CI | `.github/workflows/frontend-ci.yml` | `INTEGRATED` for frontend only |
 | FastAPI inference service | `sys-src/backend/inference/` | `INTEGRATED` HTTP contract; `PLACEHOLDER/MOCK` predictor |
 | Data collection and enrichment | `sys-src/backend/data-collection/` | `IMPLEMENTED-STANDALONE` |
@@ -394,7 +395,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | `FR-ML-01`–`FR-ML-04` | ModernBERT Phase 1, evaluation, checkpoint and offline Predictor | `backend/pr-classifier/` and its tests | `IMPLEMENTED-STANDALONE`; token bridge absent |
 | `FR-ML-05` | Phase 2 fusion implementation and comparison command | classifier code/tests | `IMPLEMENTED-STANDALONE`; scientific suitability/evidence open |
 | `FR-UI-01`, `FR-UI-02` | GitHub adapter and frontend state | `githubApi.ts`, frontend tests | `INTEGRATED` |
-| `FR-UI-03`, `FR-UI-05`–`FR-UI-08` | Evaluation client, panels, mode/provenance and errors | frontend services/components/tests | `INTEGRATED` with placeholder predictors |
+| `FR-UI-03`, `FR-UI-05`–`FR-UI-08` | Evaluation client, panels, mode/provenance, exact payload inspection, optional Phase 2 metadata and errors | frontend services/components/tests | `INTEGRATED` with placeholder predictors |
 | `FR-UI-04`, `NFR-COR-01` | Request-ID invalidation | `App.tsx`, delayed-response regression test | `INTEGRATED` |
 | `NFR-REP-01`, `AC-05` | Frontend CI on audited main; backend/container CI proposed in PR #10 | `.github/workflows/frontend-ci.yml`; pending `.github/workflows/backend-ci.yml` | `PARTIAL` on audited main |
 | `NFR-INT-01`, `AC-04` | Strict Pydantic contract | inference HTTP contract tests | `INTEGRATED` contract |
