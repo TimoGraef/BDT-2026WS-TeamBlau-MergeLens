@@ -4,9 +4,9 @@
 
 **Scope:** Solution space
 
-**Last reviewed:** 2026-12-14
+**Last reviewed:** 2026-12-18
 
-**Repository baseline:** audited `main` commit `d29e06b`
+**Repository baseline:** audited `main` commit `2e65783`
 
 This document describes how MergeLens realizes the requirements in [REQUIREMENTS.md](REQUIREMENTS.md). It records implementation structure, technologies, interfaces, deployment boundaries and current integration status. It does not introduce new business requirements.
 
@@ -84,7 +84,8 @@ flowchart LR
 
     subgraph offline["Offline learning path"]
         collection["Data collection + enrichment [IMPLEMENTED-STANDALONE]<br/>Python · Polars"]
-        persistence["Local persistence [INTEGRATED offline]<br/>Parquet · CSV · JSON checkpoints/reports"]
+        persistence["File persistence [INTEGRATED offline]<br/>Parquet · CSV · JSON checkpoints/reports"]
+        database["PostgreSQL persistence [INTEGRATED offline]<br/>raw and preprocessed pull-request records"]
         preprocessing["Preprocessing [IMPLEMENTED-STANDALONE]<br/>cleaning · language · duplicates · balanced split"]
         tokenBridge["Text-to-tokenized dataset adapter [PLANNED/GAP]<br/>ModernBERT tokenizer contract"]
         training["ModernBERT classifier [IMPLEMENTED-STANDALONE]<br/>Phase 1 text · Phase 2 metadata fusion"]
@@ -105,8 +106,11 @@ flowchart LR
     gharchive -->|historical event stream| collection
     github -.->|authenticated API enrichment| collection
     collection -->|CSV / Parquet / JSON| persistence
+    persistence -->|validated import| database
+    database -->|raw records| preprocessing
     persistence -->|enriched Parquet| preprocessing
     preprocessing -->|clean text, metadata and partitions| persistence
+    preprocessing -->|transactional prepared records| database
     persistence -.-> tokenBridge
     tokenBridge -.->|input_ids + attention_mask| training
     training --> artifact
@@ -119,13 +123,13 @@ flowchart LR
     classDef gap fill:#30204f,stroke:#a78bfa,color:#ffffff
 
     class user,github,gharchive external
-    class frontend,persistence,inference integrated
+    class frontend,persistence,database,inference integrated
     class collection,preprocessing,training,artifact standalone
     class demo,random placeholder
     class tokenBridge,bridge gap
 ```
 
-The arrows show two incomplete joins rather than claiming a continuous ML pipeline: preprocessing emits cleaned text and partitions but not classifier token columns; the HTTP service does not load a classifier checkpoint. No PostgreSQL or other database module exists on the audited baseline.
+The arrows show two incomplete model-serving joins rather than claiming a continuous ML pipeline: preprocessing emits cleaned text and partitions but not classifier token columns; the HTTP service does not load a classifier checkpoint. PostgreSQL is integrated as an optional offline persistence path with schema validation, transactional imports and verification; it does not by itself close either model-serving gap.
 
 ### 4.1 Current contract boundary
 
@@ -238,6 +242,7 @@ flowchart TB
             frontendContainer["frontend [INTEGRATED]<br/>React production bundle<br/>host port 3000"]
             inferenceContainer["inference [INTEGRATED contract]<br/>FastAPI / Uvicorn<br/>host loopback port 8000"]
             classifierContainer["pr-classifier [IMPLEMENTED-STANDALONE]<br/>training profile only"]
+            postgresContainer["postgres [INTEGRATED offline]<br/>PostgreSQL 17<br/>schema + persistent volume"]
         end
 
         collectionProcess["data-collection local process [IMPLEMENTED-STANDALONE]"]
@@ -256,6 +261,9 @@ flowchart TB
     classifierContainer -->|read/write mounted input/output| files
     collectionProcess -->|read archive and API; write outputs| files
     preprocessingProcess -->|read/write local snapshots| files
+    files -.->|validated batch import| postgresContainer
+    postgresContainer -->|raw records| preprocessingProcess
+    preprocessingProcess -->|transactional prepared records| postgresContainer
     archive --> collectionProcess
     collectionProcess --> github
 
@@ -268,10 +276,10 @@ flowchart TB
 
     class browser,github,archive,repository external
     class classifierContainer,collectionProcess,preprocessingProcess standalone
-    class frontendContainer,inferenceContainer,files,actions integrated
+    class frontendContainer,inferenceContainer,postgresContainer,files,actions integrated
 ```
 
-`sys-src/docker-compose.yml` defines `frontend`, `inference` and a profile-gated `pr-classifier`. Data collection and preprocessing are local CLI modules, not Compose services. There is no database service. The browser calls the host-published inference port; a container-internal hostname is not directly resolvable by browser JavaScript. Runtime URLs and credentials remain configuration, not image constants.
+`sys-src/docker-compose.yml` defines `frontend`, `inference`, PostgreSQL and a profile-gated `pr-classifier`. Data collection and preprocessing remain local CLI modules; preprocessing can use either file input or the PostgreSQL path. The browser calls the host-published inference port; a container-internal hostname is not directly resolvable by browser JavaScript. Runtime URLs and credentials remain configuration, not image constants.
 
 ## 7. Repository mapping
 
@@ -285,12 +293,12 @@ flowchart TB
 | Data collection and enrichment | `sys-src/backend/data-collection/` | `IMPLEMENTED-STANDALONE` |
 | Preprocessing | `sys-src/backend/preprocessing/` | `IMPLEMENTED-STANDALONE` |
 | ModernBERT classifier, training, evaluation and checkpoint predictor | `sys-src/backend/pr-classifier/` | `IMPLEMENTED-STANDALONE` |
-| Compose definitions | `sys-src/docker-compose.yml` | `INTEGRATED` for frontend/inference; standalone training profile |
-| Local persistence | module output directories and configured paths | `INTEGRATED` offline files |
+| Compose definitions | `sys-src/docker-compose.yml` | `INTEGRATED` for frontend/inference/PostgreSQL; standalone training profile |
+| File persistence | module output directories and configured paths | `INTEGRATED` offline files |
+| PostgreSQL persistence, import and verification | `sys-src/database/` | `INTEGRATED` offline persistence with automated tests |
 | Preprocessing text-to-token bridge | no implementation | `PLANNED/GAP` |
 | Trained classifier HTTP adapter | no implementation | `PLANNED/GAP` |
-| PostgreSQL/database module | no repository path | `PLANNED/GAP` only if later selected |
-| Backend CI workflow | no workflow | `PLANNED/GAP` |
+| Backend CI workflow | no workflow on audited `main` | `PLANNED/GAP`; implemented and green in PR #10, pending merge |
 
 ## 8. Interface contracts
 
@@ -357,7 +365,7 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
    test partition is reserved for the final evaluation under `FR-ML-02`.
 8. Outcome-derived information and retrospective leakage are excluded from predictive input, as required by `BR-06`.
 
-Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Database use is not implemented and remains an open architecture decision, not an existing dependency. Exact balancing policy, resolver exclusions and metadata-null handling are implemented in configurable module behavior but remain open as binding product/research policy unless explicitly adopted in requirements.
+Current persistence combines local Parquet/CSV/JSON and model checkpoint files with an optional PostgreSQL path for raw and preprocessed records. Database imports validate the expected schema, run transactionally and roll back on failure; verification compares database content with source exports. Exact balancing policy, resolver exclusions and metadata-null handling remain configurable implementation behavior rather than binding product/research policy unless explicitly adopted in requirements.
 
 ## 10. Verification architecture
 
@@ -370,9 +378,10 @@ Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Datab
 | Prediction HTTP contract | FastAPI live-service contract tests including validation and CORS |
 | Data collection/enrichment | Python backend suites in the module |
 | Preprocessing transformations and partition invariants | Python backend suites in the module |
+| PostgreSQL import, repository access and source verification | `sys-src/database/tests/`; PostgreSQL-dependent verification requires a running test database |
 | Classifier training, checkpoints, evaluation and offline prediction | `pr-classifier/test/test_pr_classifier.py` |
 | Frontend installation and build | Node.js 24 GitHub Actions workflow |
-| Backend automated workflow | `PLANNED/GAP`: suites exist, but no GitHub Actions backend workflow exists |
+| Backend automated workflow | `PLANNED/GAP` on audited `main`; PR #10 contains a green workflow with PostgreSQL, isolated classifier and Compose integration jobs |
 | Trained browser-to-service inference | `PLANNED/GAP`: no checkpoint-backed HTTP path or browser E2E proof |
 
 ## 11. Requirements traceability
@@ -381,12 +390,13 @@ Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Datab
 |---|---|---|---|
 | `FR-DATA-01`–`FR-DATA-05` | Historical collection, enrichment and local persistence | `backend/data-collection/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-PREP-01`–`FR-PREP-05` | Cleaning, language filtering, metadata preparation, duplicates and split output | `backend/preprocessing/` and its tests | `IMPLEMENTED-STANDALONE` |
+| `FR-DATA-05`, `FR-PREP-05`, `NFR-REP-02` | File persistence plus PostgreSQL import/repository/verification path | `backend/data-collection/`, `backend/preprocessing/`, `database/` and tests | `INTEGRATED` offline persistence; one complete acquisition-to-model run remains to be demonstrated |
 | `FR-ML-01`–`FR-ML-04` | ModernBERT Phase 1, evaluation, checkpoint and offline Predictor | `backend/pr-classifier/` and its tests | `IMPLEMENTED-STANDALONE`; token bridge absent |
 | `FR-ML-05` | Phase 2 fusion implementation and comparison command | classifier code/tests | `IMPLEMENTED-STANDALONE`; scientific suitability/evidence open |
 | `FR-UI-01`, `FR-UI-02` | GitHub adapter and frontend state | `githubApi.ts`, frontend tests | `INTEGRATED` |
 | `FR-UI-03`, `FR-UI-05`–`FR-UI-08` | Evaluation client, panels, mode/provenance and errors | frontend services/components/tests | `INTEGRATED` with placeholder predictors |
 | `FR-UI-04`, `NFR-COR-01` | Request-ID invalidation | `App.tsx`, delayed-response regression test | `INTEGRATED` |
-| `NFR-REP-01`, `AC-05` | Frontend CI | `.github/workflows/frontend-ci.yml` | `INTEGRATED` for frontend only |
+| `NFR-REP-01`, `AC-05` | Frontend CI on audited main; backend/container CI proposed in PR #10 | `.github/workflows/frontend-ci.yml`; pending `.github/workflows/backend-ci.yml` | `PARTIAL` on audited main |
 | `NFR-INT-01`, `AC-04` | Strict Pydantic contract | inference HTTP contract tests | `INTEGRATED` contract |
 | `NFR-INT-02` | Offline/online separation | separate modules and Compose services | `INTEGRATED` separation |
 
@@ -398,8 +408,8 @@ Current persistence is local Parquet/CSV/JSON plus model checkpoint files. Datab
 | Separate online inference from training | Accepted | Keeps interactive requests lightweight and reproducible. |
 | Explicit strict HTTP contract | Accepted | Prevents silent schema drift between frontend and model service. |
 | Nullable contributor metadata in the broader contract | Provisional | Supports separate Phase 2 evaluation without claiming it belongs in the baseline. |
-| Local file persistence as current implementation | Current fact | Collection, preprocessing and training use Parquet/CSV/JSON/checkpoint files. |
-| Database use | Open | No database module exists. If selected later, its need and interfaces should be recorded as an architecture decision. |
+| File persistence retained | Accepted | Collection, preprocessing and training keep portable Parquet/CSV/JSON/checkpoint artifacts for reproducibility. |
+| PostgreSQL as additional offline persistence | Accepted | Provides schema-validated shared storage, transactional imports and verification without making the database an MVP business requirement. |
 | Preprocessing-to-token bridge | Open gap | Required by the current ModernBERT realization to satisfy `FR-PREP-06`. |
 | Trained checkpoint-to-HTTP bridge | Open gap | Required by the current classifier realization to satisfy `FR-UI-09`. |
 | Class balancing policy | Open | Code currently enforces equal classes and 80/10/10 partitions, but binding scientific policy is not settled. |

@@ -4,9 +4,9 @@
 
 **Scope:** Problem space only
 
-**Last reviewed:** 2026-12-14
+**Last reviewed:** 2026-12-18
 
-**Repository baseline:** audited `main` commit `d29e06b`
+**Repository baseline:** audited `main` commit `2e65783`
 
 This document defines what MergeLens must achieve and why. It intentionally avoids implementation technologies, component layouts, libraries, internal packages, interfaces and deployment choices. Those belong in [ARCHITECTURE.md](ARCHITECTURE.md). Section 8 summarizes satisfaction by requirement ID so that implemented standalone work is not mistaken for an integrated product capability.
 
@@ -194,16 +194,16 @@ A deterministic heuristic or random placeholder result may support demonstration
 
 Detailed technologies, components, interfaces and implementation evidence belong in [ARCHITECTURE.md](ARCHITECTURE.md). This summary prevents partial realization from being mistaken for end-to-end acceptance without importing solution-space detail into this specification.
 
-| Requirement group | Satisfaction on audited `main` `d29e06b` | Remaining requirement gap |
+| Requirement group | Satisfaction on audited `main` `2e65783` | Remaining requirement gap |
 |---|---|---|
-| `FR-DATA-01`–`FR-DATA-05` | Substantially satisfied in standalone workflows | Automatic continuity into later stages is not established. |
-| `FR-PREP-01`–`FR-PREP-05`, `AC-06` | Substantially satisfied in standalone workflows | Final scientific policies identified in Section 10 remain open. |
+| `FR-DATA-01`–`FR-DATA-05` | Substantially satisfied; collected records can be persisted as files and imported into PostgreSQL | Automatic continuity from acquisition into every later stage is not yet demonstrated as one reproducible run. |
+| `FR-PREP-01`–`FR-PREP-05`, `AC-06` | Substantially satisfied; preprocessing supports file-based and PostgreSQL-backed execution | Final scientific policies identified in Section 10 remain open. |
 | `FR-PREP-06` | Partially satisfied | One consistent representation path is not yet demonstrated from prepared records through interactive prediction. |
 | `FR-ML-01`–`FR-ML-04` | Substantially satisfied for standalone training, evaluation and prediction | End-to-end use by the interactive path is not established. |
 | `FR-ML-05` | Experimental implementation counts exclusions for missing author data and compares both models on the same eligible test PRs | Scientific suitability and comparative evidence remain open. |
 | `FR-UI-01`–`FR-UI-08` | Substantially satisfied, including placeholder-backed evaluation | Placeholder behavior is not trained-model evidence. |
 | `FR-UI-09`, `AC-01`, `AC-07` | Not satisfied end to end | The deployed prediction path does not yet apply the recorded trained baseline. |
-| `NFR-REP-01` | Partially satisfied | Automated verification does not yet cover every deliverable component. |
+| `NFR-REP-01` | Partially satisfied on audited `main`: frontend CI is integrated and backend/database suites are committed | A backend/container CI workflow is proposed in PR #10 but is not part of this audited `main` baseline until merged. |
 
 ## 9. Traceability convention
 
