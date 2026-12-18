@@ -67,12 +67,16 @@
 \end{filecontents}
 
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{listings}
 \usepackage{xcolor}
+
+\definecolor{mlblue}{RGB}{20,70,115}
+\definecolor{mlcyan}{RGB}{215,235,244}
+\definecolor{mllight}{RGB}{242,246,249}
 \setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
 \setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=2pt,parsep=0pt}
 \lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,
@@ -108,54 +112,80 @@ Ziele der Umsetzung sind:
   \item verbleibende Modellintegrationsl\"ucken ohne erfundene Qualit\"atskennzahlen zu dokumentieren.
 \end{itemize}
 
-\section{Vorgehensweise und Architekturziele}
+\section{Verwandte Arbeiten und Einordnung}
+Werkzeuge zur Pull-Request-Unterst\"utzung reichen von regelbasierten Repository-Pr\"ufungen bis zu lernenden Verfahren, die Review-Aufwand, Zust\"andigkeit oder ein sp\"ateres Ergebnis sch\"atzen. MergeLens grenzt sich in zwei Punkten ein: Erstens wird ausschlie\ss lich eine fr\"uhe, textbasierte Vorselektion untersucht; Quelltextqualit\"at, Review-Kommentare und projektspezifische Akzeptanzregeln werden nicht bewertet. Zweitens steht nicht ein neuer Modellbeitrag, sondern die transparente Einbettung eines Klassifikators in eine testbare Webarchitektur im Vordergrund. Als Datenquellen dienen die GitHub REST API f\"ur interaktive Einzelanfragen \cite{github-rest-api} und GH Archive f\"ur historische Ereignisse \cite{gharchive}. Die Architekturdokumentation nutzt die Trennung von Kontext-, Container- und Komponentensicht des C4-Modells \cite{c4model}; Abbildung~\ref{fig:containers} verdichtet diese Sichten f\"ur den begrenzten Berichtsumfang.
+
+\section{Vorgehensweise und Architekturentscheidungen}
 Die Entwicklung trennt beobachtbares Verhalten von technischen Entscheidungen. Im Online-Ablauf wird eine vollst\"andige GitHub-PR-URL oder die Kurzform \texttt{owner/repository\#number} eingegeben. Die Anwendung ruft den PR ab, zeigt relevante Daten und wertet ihn erst nach einer expliziten Aktion aus. Eine erfolgreiche Antwort umfasst die vorhergesagte historische Klasse, $P(\mathrm{merged})$, Modellidentit\"at und Latenz. Ung\"ultige Eingaben sowie Fehler von GitHub, Validierung, Netzwerk oder Inferenzdienst werden sichtbar behandelt.
 
 Ein zentrales Korrektheitsziel betrifft asynchrone Interaktion: L\"auft die Bewertung von PR~A noch, w\"ahrend PR~B geladen wird, darf die sp\"atere Antwort zu A nicht die sichtbare Ansicht von B \"uberschreiben. Ebenso darf ein Fehler beim Abruf optionaler Profilinformationen den textbasierten Ausgangspunkt nicht blockieren. Ein optionales GitHub-Token verbleibt im Browserspeicher, wird nicht persistent gespeichert und nicht an den MergeLens-Inferenzdienst gesendet.
 
 Der umfassendere Offline-Pfad basiert auf historischen GitHub-Ereignissen aus GH Archive \cite{gharchive}. Vorgesehen sind Erfassung, Anreicherung, Persistenz, Vorverarbeitung, Datensatzaufteilung, Training, Evaluation und Erzeugung eines Modellartefakts. Die Repository-Bausteine sind separat testbar, belegen derzeit aber keinen vollst\"andig nachvollziehbaren Durchlauf von Rohdaten bis zu einem online ausgelieferten trainierten Checkpoint.
 
-Die Architektur folgt vier Leitentscheidungen:
+Die Architektur folgt vier expliziten Entscheidungen mit jeweils bewusst akzeptierten Nachteilen:
 \begin{itemize}
-  \item \textbf{Trennung von Offline- und Online-Verarbeitung:} Browseranfragen starten kein Training. Datenaufbereitung und Training sind Stapelverarbeitung; interaktive Inferenz konsumiert ein versioniertes Modellartefakt.
-  \item \textbf{Stabile modellunabh\"angige Schnittstelle:} Der Browser sendet JSON und importiert keine Backend- oder Modellpakete. Ein Klassifikator kann bei stabilem Vertrag ausgetauscht werden.
-  \item \textbf{Expliziter Implementierungsstatus:} Grenzen werden als integriert, eigenst\"andig implementiert, Platzhalter/Mock oder geplant/L\"ucke bezeichnet. Ein integrierter HTTP-Vertrag impliziert keinen integrierten Checkpoint.
-  \item \textbf{Reproduzierbare Verifikation:} Installation, Tests, Builds, Datenbankpr\"ufungen und Containervertr\"age laufen automatisiert mit GitHub Actions \cite{github-actions}. Unvereinbare Python-Abh\"angigkeitsr\"aume bleiben getrennt.
+  \item \textbf{Offline/Online-Trennung:} Browseranfragen starten kein Training; interaktive Inferenz konsumiert ein versioniertes Artefakt. Das reduziert Laufzeitkopplung und Ressourcenrisiken, erfordert aber einen zus\"atzlichen, noch fehlenden Artefakt\"ubergabe- und Ladeprozess.
+  \item \textbf{Modellunabh\"angiger HTTP-Vertrag:} Der Browser sendet JSON und importiert keine Modellpakete. Dadurch bleibt das Modell austauschbar; Schemaevolution muss daf\"ur zwischen Frontend und API explizit koordiniert werden.
+  \item \textbf{Textbasis vor optionalen Metadaten:} Titel und Beschreibung bilden einen stabilen Minimalpfad. Optionale Profildaten d\"urfen kontrolliert fehlen; der Verzicht auf tiefere Repository- und Codeinformationen begrenzt zugleich die fachliche Aussagekraft.
+  \item \textbf{Getrennte CI-Abh\"angigkeitsr\"aume:} Frontend, Backend-Kern und Klassifikator werden mit GitHub Actions \cite{github-actions} getrennt installiert und gepr\"uft. Dies lokalisiert Fehler und vermeidet erzwungene Paketkompromisse, verschiebt den Nachweis der Gesamtintegration jedoch in einen eigenen Container-Vertragstest.
 \end{itemize}
-Die Darstellung orientiert sich an Kontext-, Container- und Bausteinsichten des C4-Modells \cite{c4model}. Zielumgebung ist eine lokale Entwicklungs- und Demonstrationsumgebung, kein geh\"arteter \"offentlicher Cloud-Dienst.
+Grenzen werden deshalb als integriert, eigenst\"andig implementiert, Platzhalter oder geplant/L\"ucke bezeichnet. Zielumgebung ist eine lokale Entwicklungs- und Demonstrationsumgebung, kein geh\"arteter \"offentlicher Cloud-Dienst.
 
 \section{Bausteinsicht}
 Abbildung~\ref{fig:containers} trennt den interaktiven Online-Pfad vom Daten- und Modellentwicklungspfad. GitHub und GH Archive sind externe Systeme. Das Frontend bildet den prim\"aren Interaktionspunkt. PostgreSQL speichert erfasste und vorbereitete Datens\"atze. Der Klassifikator wird \"uber ein Trainingsprofil gestartet und geh\"ort nicht zum regul\"aren Online-Start.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
+\resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-  font=\scriptsize,
-  box/.style={draw=black!60,rounded corners=1.2pt,fill=black!3,align=center,
-    minimum height=6mm,text width=22mm,inner sep=2pt},
-  ext/.style={box,fill=blue!5},
-  gap/.style={box,dashed,fill=orange!8},
-  arr/.style={-{Latex[length=1.5mm]},thin,draw=black!70}
+  font=\small,
+  component/.style={draw=mlblue,line width=.7pt,rounded corners=2pt,fill=white,
+    align=center,minimum height=9mm,text width=31mm,inner sep=3pt},
+  external/.style={component,fill=mlcyan},
+  store/.style={component,fill=mllight},
+  placeholder/.style={component,dashed,line width=.9pt,fill=white},
+  boundary/.style={draw=black!55,rounded corners=3pt,fill=mllight!45,inner sep=6pt},
+  arr/.style={-{Latex[length=2mm]},line width=.7pt,draw=black!75},
+  planned/.style={arr,dashed,draw=mlblue}
 ]
-\node[ext] (github) at (0,0) {GitHub REST API};
-\node[box] (ui) at (3.0,0) {React-/TypeScript-Frontend};
-\node[box] (api) at (6.0,0) {FastAPI-Inferenzvertrag};
-\node[gap] (adapter) at (6.0,-1.15) {Rohtext-/Tokenizer-/Checkpoint-Adapter};
-\node[box] (model) at (6.0,-2.30) {Eigenst\"andiger Klassifikator};
-\node[box] (prep) at (3.0,-2.30) {Vorverarbeitung};
-\node[box] (db) at (0,-2.30) {PostgreSQL};
-\node[ext] (archive) at (0,-1.15) {GH Archive};
-\draw[arr] (github) -- (ui);
+\node[external] (person) at (0,1.8) {Nutzende\\PR ausw\"ahlen, Bewertung starten};
+\node[external] (github) at (0,0) {GitHub REST API\\aktuelle PR-Daten};
+\node[external] (archive) at (0,-3.0) {GH Archive\\historische Ereignisse};
+
+\node[component] (ui) at (4.4,1.8) {React/TypeScript\\UI, GitHub-Client, Sitzungszustand};
+\node[component] (api) at (8.7,1.8) {FastAPI\\Schema, Validierung, \texttt{/predict}};
+\node[placeholder] (adapter) at (13.0,1.8) {Serving-Adapter\\Rohtext $\rightarrow$ Tokenizer $\rightarrow$ Checkpoint};
+
+\node[component] (collect) at (4.4,-3.0) {Datenerfassung\\Import und Quellenpr\"ufung};
+\node[store] (db) at (8.7,-3.0) {PostgreSQL\\Roh- und vorbereitete Daten};
+\node[component] (prep) at (13.0,-3.0) {Vorverarbeitung\\Normalisierung und Splits};
+\node[component] (model) at (13.0,-1.0) {Klassifikator\\Training und Tests (eigenst\"andig)};
+
+\begin{scope}[on background layer]
+  \node[boundary,fit=(ui),label={[font=\bfseries\small,mlblue]above:Browser}] {};
+  \node[boundary,fit=(api)(adapter),label={[font=\bfseries\small,mlblue]above:Online-Deployment (Docker Compose)}] {};
+  \node[boundary,fit=(collect)(db)(prep)(model),label={[font=\bfseries\small,mlblue]below:Offline-/Trainingsgrenze (lokal bzw. Compose-Profil)}] {};
+\end{scope}
+
+\draw[arr] (person) -- node[above]{Interaktion} (ui);
 \draw[arr] (ui) -- node[above]{JSON/HTTP} (api);
-\draw[arr,dashed] (api) -- (adapter);
-\draw[arr,dashed] (adapter) -- (model);
-\draw[arr] (archive) -- (db);
+\draw[arr] (ui) -- node[left,pos=.55]{REST} (github);
+\draw[arr] (archive) -- (collect);
+\draw[arr] (collect) -- (db);
 \draw[arr] (db) -- (prep);
-\draw[arr] (prep) -- (model);
+\draw[arr] (prep) -- node[right]{tokenisierte Daten} (model);
+\draw[planned] (model) -- node[right,align=left]{versioniertes\\Artefakt} (adapter);
+\draw[planned] (api) -- node[above]{geplante Delegation} (adapter);
+
+\node[anchor=west,font=\scriptsize] at (0,-4.55) {\tikz\draw[arr] (0,0)--(.65,0);\; verifizierte Interaktion};
+\node[anchor=west,font=\scriptsize] at (5.0,-4.55) {\tikz\draw[planned] (0,0)--(.65,0);\; geplante/nicht integrierte Interaktion};
+\node[placeholder,minimum height=5mm,text width=14mm,inner sep=1pt,anchor=west] at (11.0,-4.55) {};
+\node[anchor=west,font=\scriptsize] at (12.65,-4.55) {gestrichelt = Platzhalter/L\"ucke};
 \end{tikzpicture}
-\caption{Implementierte Bausteine und verbleibender Adapter zur trainierten Inferenz (gestrichelt).}
+}
+\caption{Kombinierte Kontext-, Container- und Komponentensicht mit Deploymentgrenzen. Durchgezogene Pfeile bezeichnen im Repository automatisiert gepr\"ufte Interaktionen; der Serving-Adapter zum trainierten Checkpoint ist bewusst als L\"ucke markiert.}
 \label{fig:containers}
-\end{figure}
+\end{figure*}
 
 \subsection{Frontend}
 Die Pr\"asentationsschicht verwendet React \cite{react}, TypeScript \cite{typescript} und Vite \cite{vite}. Die Wurzelkomponente koordiniert Dom\"anendienste und kleine Darstellungskomponenten, statt API-Details in die Oberfl\"ache einzubetten. Der GitHub-Client verarbeitet vollst\"andige URLs und Kurzbezeichner, ruft einzelne PRs oder offene PRs eines Repositorys ab und bildet API-Objekte auf einen internen Typ ab. Dieser enth\"alt Repository, PR-Nummer, Zustand, Titel, nullable Beschreibung, Autor, Labels und Zeitstempel. Fehlende Beschreibungen bleiben explizit erhalten.
@@ -190,12 +220,13 @@ Der Frontend-Workflow installiert Abh\"angigkeiten mit \texttt{npm ci}, f\"uhrt 
 
 Der Backend-Workflow verwendet drei isolierte Jobs. Der Kernjob startet PostgreSQL~17 und f\"uhrt Tests f\"ur Datenerfassung, Vorverarbeitung, Inferenz und Datenbankzugriff aus. Ein zweiter Job installiert die Linux-/CPU-Abh\"angigkeiten des Klassifikators und pr\"uft dessen Tests separat, weil derzeit nicht alle Backend-Komponenten dieselben Paketversionen verwenden k\"onnen. Der dritte Job baut und startet Frontend, Inferenz und Datenbank mit Compose. Er pr\"uft Health-Endpunkt, Erreichbarkeit des Frontends und eine reale Anfrage an \texttt{POST /predict}. Kontrolliert werden Schema, unterst\"utzte Klasse, Wahrscheinlichkeitsbereich und Modellversion. Dies ist ein End-to-End-Test des Deploymentvertrags zwischen HTTP-Client und laufenden Containern, aber kein Beleg f\"ur eine Antwort aus einem trainierten Checkpoint.
 
-\begin{table}[t]
+\begin{table*}[t]
 \caption{Verifizierte Grenzen der dokumentierten Integrationsbasis.}
 \label{tab:verification}
 \centering
-\scriptsize
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.25\columnwidth}>{\raggedright\arraybackslash}p{0.18\columnwidth}>{\raggedright\arraybackslash}p{0.32\columnwidth}}
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.53\textwidth}}
 \toprule
 Grenze & Status & Automatisierter Nachweis \\
 \midrule
@@ -206,7 +237,12 @@ Klassifikatorbaustein & Eigenst\"andig & Isolierter Klassifikator-CI-Job \\
 Checkpoint zu FastAPI & L\"ucke & Kein trainierter E2E-Adapter/Test \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
+
+\section{Prototypische Evaluation}
+Die Evaluation beantwortet derzeit ausschlie\ss lich die Frage, ob die implementierten Bausteine und ihre Vertr\"age reproduzierbar pr\"ufbar sind. Als Evidenz gelten die im Repository definierten automatisierten Abl\"aufe: Der Frontend-Job f\"uhrt Typpr\"ufung, Vitest-Tests und Produktionsbuild aus. Der Backend-Kernjob pr\"uft Datenerfassung, Vorverarbeitung, Inferenzmodule und PostgreSQL-Zugriff gegen PostgreSQL~17. Wegen des abweichenden Abh\"angigkeitsraums l\"auft der Klassifikator in einem separaten CPU-Job. Der Compose-Job baut und startet Frontend, FastAPI und Datenbank, fragt \texttt{/health}, die ausgelieferte Weboberfl\"ache und \texttt{POST /predict} ab und validiert Klasse, Wahrscheinlichkeitsintervall sowie vorhandene Modellversion. Tabelle~\ref{tab:verification} ordnet diese Nachweise den Architekturgrenzen zu.
+
+Diese Evaluation belegt damit Installierbarkeit, interne Modultests, Browser-/API-Vertragsstabilit\"at und containerisierte Erreichbarkeit. Sie belegt \emph{nicht}, dass der Online-Endpunkt einen trainierten Checkpoint verwendet, und erlaubt keine Aussage zu Accuracy, Precision, Recall, F1, Kalibrierung, Generalisierung oder Nutzen im realen Review-Prozess. Ebenso fehlen ein unver\"anderlich referenzierter Datensatz, dokumentierte Splits, Seeds, Trainingskonfigurationen und Artefakthashes. Bis diese Nachweise vorliegen, bleiben sowohl der HTTP-Pr\"adiktor als auch die lokale Heuristik Platzhalter; der Klassifikator ist ein eigenst\"andig getesteter Backend-Baustein, kein integriertes Produktmerkmal.
 
 \section{Diskussion}
 \textbf{Schnittstellenintegration ist keine Modellintegration.} Ein g\"ultiges Schema, ein erreichbarer Endpunkt und ein erfolgreicher Containertest sind notwendige, aber nicht hinreichende Nachweise daf\"ur, dass ein trainiertes Modell die Antwort erzeugt. Die explizite Benennung dieser Grenze verhindert, dass der Platzhalter als erreichtes Klassifikationsergebnis erscheint.
@@ -223,6 +259,11 @@ Checkpoint zu FastAPI & L\"ucke & Kein trainierter E2E-Adapter/Test \\
 MergeLens stellt ein getestetes Frontend und eine Integrationsschicht f\"ur die nutzergesteuerte Vorselektion von PRs bereit. Die Anwendung l\"adt reale \"offentliche GitHub-PRs, bewahrt eine textbasierte Ausgangslage, kann optionale \"offentliche Metadaten erg\"anzen, zeigt die ausgehende Anfrage und stellt Ergebnisse mit Herkunft und Einschr\"ankungen dar. Das Frontend behandelt API-Fehler, Stapelverarbeitung, Sitzungshistorie und veraltete asynchrone Antworten. Docker Compose und CI pr\"ufen Pr\"asentation, API-Vertrag, PostgreSQL-Pfad, Klassifikatorbaustein und die Grenze zwischen laufenden Containern.
 
 Der Bericht beansprucht bewusst kein fertiges Vorhersageprodukt. Sowohl die lokale Heuristik als auch der aktuelle HTTP-Pr\"adiktor sind Platzhalter; der trainierte Klassifikator bleibt eigenst\"andig. Der n\"achste Schritt ist daher kein weiteres Oberfl\"achenmerkmal, sondern ein schmaler Backend-Adapter: Rohtextvorverarbeitung und Tokenisierung vereinheitlichen, einen versionierten Checkpoint im Inferenzdienst laden, die Artefaktidentit\"at mit jeder Antwort ausgeben und einen End-to-End-Test vom Browser bis zum Checkpoint erg\"anzen. Ein vollst\"andiger reproduzierbarer Lauf muss danach Datenherkunft, Split-Identit\"aten, Trainingsparameter, klassenbezogene Metriken, Kalibrierung und Modellhashes festhalten. Optionale Metadaten sollten erst nach einem kontrollierten Vergleich mit der unver\"anderten Titel-/Beschreibungsbasis \"uber Phase~2 hinaus verwendet werden.
+
+\section*{Acknowledgments}
+Die Autorinnen und Autoren nutzten generative KI zur sprachlichen und strukturellen Unterst\"utzung; Inhalte und Aussagen wurden anhand des Repository-Stands gepr\"uft.
+
+Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations.
 
 %%% Ausgew\"ahlte fr\"uhere Berichte im selben technischen Berichtsformat
 \nocite{ModA-TR-2023SS-BDCC-TeamRot-CompVisPipeline}
