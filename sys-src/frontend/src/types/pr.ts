@@ -52,6 +52,13 @@ export type InferenceMode = 'live' | 'mock';
 export interface InferenceRequest {
   title: string;
   description: string;
+  user_followers?: number | null;
+  user_following?: number | null;
+  user_public_repos?: number | null;
+  user_public_gists?: number | null;
+  user_has_bio?: boolean | null;
+  user_has_public_email?: boolean | null;
+  account_age_days?: number | null;
 }
 
 export interface InferenceResult {
