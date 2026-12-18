@@ -200,7 +200,7 @@ Detailed technologies, components, interfaces and implementation evidence belong
 | `FR-PREP-01`–`FR-PREP-05`, `AC-06` | Substantially satisfied in standalone workflows | Final scientific policies identified in Section 10 remain open. |
 | `FR-PREP-06` | Partially satisfied | One consistent representation path is not yet demonstrated from prepared records through interactive prediction. |
 | `FR-ML-01`–`FR-ML-04` | Substantially satisfied for standalone training, evaluation and prediction | End-to-end use by the interactive path is not established. |
-| `FR-ML-05` | Experimental implementation evidence exists | Complete-data policy, scientific suitability and comparative evidence remain open. |
+| `FR-ML-05` | Experimental implementation counts exclusions for missing author data and compares both models on the same eligible test PRs | Scientific suitability and comparative evidence remain open. |
 | `FR-UI-01`–`FR-UI-08` | Substantially satisfied, including placeholder-backed evaluation | Placeholder behavior is not trained-model evidence. |
 | `FR-UI-09`, `AC-01`, `AC-07` | Not satisfied end to end | The deployed prediction path does not yet apply the recorded trained baseline. |
 | `NFR-REP-01` | Partially satisfied | Automated verification does not yet cover every deliverable component. |

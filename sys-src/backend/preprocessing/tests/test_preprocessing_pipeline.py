@@ -91,5 +91,74 @@ class PipelineTests(unittest.TestCase):
             assert_frame_equal(pl.read_parquet(source), fixture())
 
 
+    def test_cli_csv_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output, stats, csv = [Path(directory) / name for name in
+                ('raw.parquet', 'processed.parquet', 'stats.json', 'csv/processed.csv')]
+            fixture().write_parquet(source)
+            main(['--input', str(source), '--output', str(output),
+                  '--statistics', str(stats), '--output-csv', str(csv), '--no-progress'])
+            assert_frame_equal(pl.read_csv(csv, schema=OUTPUT_SCHEMA), pl.read_parquet(output))
+
+    def test_cli_csv_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output, stats, csv = [Path(directory) / name for name in
+                ('raw.parquet', 'processed.parquet', 'stats.json', 'processed.csv')]
+            fixture().write_parquet(source)
+            csv.write_text('existing content', encoding='utf-8')
+            with self.assertRaises(SystemExit) as error:
+                main(['--input', str(source), '--output', str(output),
+                      '--statistics', str(stats), '--output-csv', str(csv)])
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(csv.read_text(encoding='utf-8'), 'existing content')
+            self.assertFalse(output.exists())
+            self.assertFalse(stats.exists())
+
+    def test_cli_csv_path_collision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output, stats = [Path(directory) / name for name in
+                ('raw.parquet', 'processed.parquet', 'stats.json')]
+            fixture().write_parquet(source)
+            for collision in (source, output, stats):
+                with self.subTest(collision=collision), self.assertRaises(SystemExit):
+                    main(['--input', str(source), '--output', str(output),
+                          '--statistics', str(stats), '--output-csv', str(collision)])
+                self.assertFalse(output.exists())
+                self.assertFalse(stats.exists())
+            assert_frame_equal(pl.read_parquet(source), fixture())
+
+    def test_cli_timestamped_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'raw.parquet'
+            output_dir = Path(directory) / 'results'
+            fixture().write_parquet(source)
+            args = ['--input', str(source), '--output-dir', str(output_dir),
+                    '--no-progress']
+            main(args)
+            main(args)
+            parquet_files = sorted(output_dir.glob('preprocessed_*.parquet'))
+            self.assertEqual(len(parquet_files), 2)
+            self.assertEqual(len(list(output_dir.iterdir())), 6)
+            for parquet in parquet_files:
+                stamp = parquet.stem.removeprefix('preprocessed_')
+                self.assertRegex(stamp, r'^\d{8}_\d{6}_\d{6}$')
+                csv = output_dir / f'preprocessed_{stamp}.csv'
+                stats = output_dir / f'preprocessing_statistics_{stamp}.json'
+                assert_frame_equal(pl.read_csv(csv, schema=OUTPUT_SCHEMA),
+                                   pl.read_parquet(parquet))
+                self.assertEqual(json.loads(stats.read_text())['output_records'], 40)
+
+    def test_cli_output_dir_conflicts_with_explicit_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'raw.parquet'
+            output_dir = Path(directory) / 'results'
+            fixture().write_parquet(source)
+            for option in ('--output', '--output-csv', '--statistics'):
+                with self.subTest(option=option), self.assertRaises(SystemExit):
+                    main(['--input', str(source), '--output-dir', str(output_dir),
+                          option, str(Path(directory) / 'explicit')])
+                self.assertFalse(output_dir.exists())
+
+
 if __name__ == '__main__':
     unittest.main()

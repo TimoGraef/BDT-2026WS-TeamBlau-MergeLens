@@ -18,17 +18,13 @@ from preprocessing_pipeline import PipelineConfig, preprocess_dataset
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True)
-    source.add_argument('--database', action='store_true', help='Read and store PostgreSQL data')
-    parser.add_argument('--replace', action='store_true', help='Replace the entire prepared table')
     parser.add_argument('--output-dir', type=Path, help='Generate timestamped Parquet, CSV and JSON files in this directory')
-    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--output', type=Path)
     parser.add_argument('--output-csv', type=Path, help='Optional CSV export of the final dataset')
-    parser.add_argument('--statistics', type=Path, required=True)
+    parser.add_argument('--statistics', type=Path)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--no-progress', action='store_true')
     args = parser.parse_args(argv)
-    if args.replace and not args.database:
-        parser.error('--replace requires --database')
     if args.output_dir is not None:
         if any(p is not None for p in (args.output, args.output_csv, args.statistics)):
             parser.error('--output-dir cannot be combined with explicit output paths')
@@ -36,12 +32,12 @@ def main(argv=None):
         args.output = args.output_dir / f'preprocessed_{stamp}.parquet'
         args.output_csv = args.output_dir / f'preprocessed_{stamp}.csv'
         args.statistics = args.output_dir / f'preprocessing_statistics_{stamp}.json'
-    elif args.statistics is None or (not args.database and args.output is None):
-        parser.error('Use --output-dir or specify --statistics plus --output in file mode')
-    outputs = [args.statistics] if args.output is None else [args.output, args.statistics]
+    elif args.output is None or args.statistics is None:
+        parser.error('Provide --output-dir or both --output and --statistics')
+    outputs = [args.output, args.statistics]
     if args.output_csv is not None:
         outputs.append(args.output_csv)
-    paths = [p.resolve() for p in [args.input, *outputs] if p is not None]
+    paths = [p.resolve() for p in [args.input, *outputs]]
     if len(set(paths)) != len(paths):
         parser.error('Input and all output paths must be different files')
     if any(p.exists() for p in outputs):
