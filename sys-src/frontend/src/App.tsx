@@ -35,6 +35,7 @@ export function App() {
   const [inferenceApiUrl, setInferenceApiUrl] = useState(DEFAULT_INFERENCE_API_URL);
   const [githubToken, setGithubToken] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [includeContributorMetadata, setIncludeContributorMetadata] = useState(false);
 
   const [healthStatus, setHealthStatus] = useState<InferenceHealthStatus | null>(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
@@ -54,6 +55,25 @@ export function App() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inferenceError, setInferenceError] = useState<string | null>(null);
+
+  const buildInferenceRequest = (pr: PullRequestRecord) => {
+    const metadata = includeContributorMetadata ? pr.contributorMetadata : null;
+    return {
+      title: pr.title,
+      description: pr.description,
+      ...(metadata
+        ? {
+            user_followers: metadata.followers,
+            user_following: metadata.following,
+            user_public_repos: metadata.publicRepos,
+            user_public_gists: metadata.publicGists,
+            user_has_bio: metadata.hasBio,
+            user_has_public_email: metadata.hasPublicEmail,
+            account_age_days: metadata.accountAgeDays,
+          }
+        : {}),
+    };
+  };
 
   const upsertHistory = (pr: PullRequestRecord, result: InferenceResult) => {
     const entryKey = buildPullRequestKey(pr);
@@ -129,7 +149,7 @@ export function App() {
     setIsEvaluating(true);
     try {
       const result = await evaluatePullRequest(
-        { title: evaluatedPr.title, description: evaluatedPr.description },
+        buildInferenceRequest(evaluatedPr),
         { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
       );
       if (requestId === evaluationRequestId.current) {
@@ -168,7 +188,7 @@ export function App() {
           { token: githubToken || undefined },
         );
         const result = await evaluatePullRequest(
-          { title: record.title, description: record.description },
+          buildInferenceRequest(record),
           { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
         );
 
@@ -227,6 +247,8 @@ export function App() {
         healthStatus={healthStatus}
         isCheckingHealth={isCheckingHealth}
         onCheckHealth={handleCheckHealth}
+        includeContributorMetadata={includeContributorMetadata}
+        onIncludeContributorMetadataChange={setIncludeContributorMetadata}
         activeStep={activeStep}
       />
 
@@ -258,6 +280,7 @@ export function App() {
           <PrPreviewCard
             pr={activePr}
             isEvaluating={isEvaluating || Boolean(batchProgress)}
+            includeContributorMetadata={includeContributorMetadata}
             onEvaluate={handleEvaluate}
           />
 
