@@ -8,7 +8,7 @@
 \AtBeginBibliography{\scriptsize\setlength{\bibitemsep}{0pt}}
 
 \cstechrepAuthorListTex{Timo Gr\"af, Maria Lyoteva, Dominik Schwagerl, Tsvetan Stanchev,\\ Christoph P.\ Neumann\,\orcidlink{0000-0002-5936-631X}}
-\cstechrepAuthorListBib{Graef, Timo and Lyoteva, Maria and Schwagerl, Dominik and Stanchev, Tsvetan and Neumann, Christoph P.}
+\cstechrepAuthorListBib{Gr\noexpand\"{a}f, Timo and Lyoteva, Maria and Schwagerl, Dominik and Stanchev, Tsvetan and Neumann, Christoph P.}
 \cstechrepTitleTex{MergeLens: A React- and FastAPI-based Web Application for Transparent Pull Request Triage with a ModernBERT Classifier}
 \cstechrepTitleBib{{MergeLens}: A React- and FastAPI-based Web Application for Transparent Pull Request Triage with a {ModernBERT} Classifier}
 \cstechrepDepartment{CyberLytics\-/Lab at the Department of Electrical Engineering, Media and Computer Science}
@@ -181,7 +181,7 @@ Pull request triage; ModernBERT; React; FastAPI; PostgreSQL; Docker Compose; Con
 \section{Introduction}
 Pull-based development lets external contributors propose changes that maintainers inspect, discuss and finally merge or reject \cite{gousios2014pull}. In popular repositories the queue of open PRs grows faster than review capacity, so the order in which PRs are inspected becomes a practical bottleneck.
 
-\textbf{Mission statement.} \emph{MergeLens gives maintainers a transparent, on-demand signal for ordering their review queue: it estimates from a PR's title and description how likely comparable historical PRs were merged, and shows exactly which data produced that estimate.}
+\emph{Mission statement:} MergeLens gives maintainers a transparent, on-demand signal for ordering their review queue: it estimates from a PR's title and description how likely comparable historical PRs were merged, and shows exactly which data produced that estimate.
 
 The target is deliberately narrow. The positive class is a historically merged PR, the negative class a PR closed without merging. This label is an observable process outcome, not a judgment of code quality and not a causal explanation; MergeLens neither merges nor closes PRs. The contributions of this report are (1)~an architecture that strictly separates offline learning from user-triggered online inference, (2)~a strictly validated, model-independent inference contract that is visible to the user, (3)~an empirical comparison of a text-only and a metadata-fusion classifier, and (4)~a layered verification strategy that states explicitly what each test level does and does not prove.
 
@@ -191,11 +191,11 @@ Gousios et al.\ characterize the pull-based model and show that merge decisions 
 \section{Requirements and Architectural Drivers}
 The canonical requirements are maintained technology-agnostically in \texttt{sys-doc/REQUIREMENTS.md}; the solution is documented separately in \texttt{sys-doc/ARCHITECTURE.md} with C4-style views \cite{c4model}. Five drivers shape the architecture:
 \begin{itemize}
-  \item \textbf{User control:} an estimate is computed only after an explicit user action and is always shown together with probability, model identity, latency and a non-binding notice.
-  \item \textbf{Offline/online separation:} no user request may trigger training; inference consumes a versioned artifact.
-  \item \textbf{Graceful degradation:} missing descriptions or unavailable author metadata must not block the text baseline.
-  \item \textbf{Contract stability:} the browser must not depend on model internals, so that models can be exchanged.
-  \item \textbf{Reproducibility:} services start with one Compose command, and experiments record dataset hashes, seeds and source revisions.
+  \item \emph{User control:} an estimate is computed only after an explicit user action and is always shown together with probability, model identity, latency and a non-binding notice.
+  \item \emph{Offline/online separation:} no user request may trigger training; inference consumes a versioned artifact.
+  \item \emph{Graceful degradation:} missing descriptions or unavailable author metadata must not block the text baseline.
+  \item \emph{Contract stability:} the browser must not depend on model internals, so that models can be exchanged.
+  \item \emph{Reproducibility:} services start with one Compose command, and experiments record dataset hashes, seeds and source revisions.
 \end{itemize}
 
 \section{System Architecture}
@@ -273,11 +273,11 @@ The classifier uses ModernBERT-base \cite{warner2025modernbert}, a 149\,M-parame
 
 \subsection{Key Design Decisions}
 \begin{itemize}
-  \item \textbf{Offline/online separation} reduces runtime coupling and resource risk; the price is an explicit artifact hand-over, which is exactly the remaining open step.
-  \item \textbf{Model-independent HTTP contract:} the browser sends JSON and never imports model code, so a placeholder, Phase~1 or Phase~2 model can be swapped without frontend changes. Schema evolution must be coordinated explicitly.
-  \item \textbf{Text baseline before metadata:} title and description form a stable minimal path; metadata is opt-in because it may encode protected or structurally unequal properties.
-  \item \textbf{Browser-side GitHub access} avoids a backend proxy and keeps user tokens out of the service, but is subject to unauthenticated rate limits.
-  \item \textbf{Partial fine-tuning} keeps training feasible on a single consumer GPU (one full run: 13\,min 54\,s on an RTX 5070) while preserving pretrained representations.
+  \item \emph{Offline/online separation} reduces runtime coupling and resource risk; the price is an explicit artifact hand-over, which is exactly the remaining open step.
+  \item \emph{Model-independent HTTP contract:} the browser sends JSON and never imports model code, so a placeholder, Phase~1 or Phase~2 model can be swapped without frontend changes. Schema evolution must be coordinated explicitly.
+  \item \emph{Text baseline before metadata:} title and description form a stable minimal path; metadata is opt-in because it may encode protected or structurally unequal properties.
+  \item \emph{Browser-side GitHub access} avoids a backend proxy and keeps user tokens out of the service, but is subject to unauthenticated rate limits.
+  \item \emph{Partial fine-tuning} keeps training feasible on a single consumer GPU (one full run: 13\,min 54\,s on an RTX 5070) while preserving pretrained representations.
 \end{itemize}
 
 \section{Deployment and Continuous Integration}
@@ -334,19 +334,19 @@ TN / FP / FN / TP & 273 / 95 / 111 / 257 & 218 / 150 / 56 / 312 \\
 Both models clearly exceed the chance baseline. Text alone carries a usable signal. Author metadata improves ranking quality (ROC-AUC $+$2.5 points) and calibration in terms of cross-entropy, but not accuracy: at the default threshold it detects 55 additional merged PRs at the cost of 55 additional false merge predictions. Whether this trade-off is desirable depends on the maintainer's triage goal, which supports keeping metadata optional rather than default.
 
 \section{Discussion and Limitations}
-\textbf{Interface integration is not model integration.} A valid schema and a green container test are necessary but not sufficient evidence that a trained model produces the answer. The online service still returns \texttt{dummy-random-v1}; the report deliberately marks this gap (Fig.~\ref{fig:architecture}) instead of presenting offline metrics as online behavior.
+\emph{Interface integration is not model integration.} A valid schema and a green container test are necessary but not sufficient evidence that a trained model produces the answer. The online service still returns \texttt{dummy-random-v1}; the report deliberately marks this gap (Fig.~\ref{fig:architecture}) instead of presenting offline metrics as online behavior.
 
-\textbf{Evidence scope.} Results stem from one configuration and one seed without hyperparameter optimization. The balanced test set differs from the natural merge prevalence, and API values fetched later may include post-opening edits of PR text or author profiles, a potential temporal leakage. Calibration, subgroup fairness, real end-to-end latency and usefulness in actual maintainer workflows remain unevaluated.
+\emph{Evidence scope.} Results stem from one configuration and one seed without hyperparameter optimization. The balanced test set differs from the natural merge prevalence, and API values fetched later may include post-opening edits of PR text or author profiles, a potential temporal leakage. Calibration, subgroup fairness, real end-to-end latency and usefulness in actual maintainer workflows remain unevaluated.
 
-\textbf{Strengths.} Asynchronous race conditions, partial data and contract violations are handled and regression-tested; every result is traceable to model version and payload; experiments are reproducible via dataset hash, source revision and pretrained model revision.
+\emph{Strengths.} Asynchronous race conditions, partial data and contract violations are handled and regression-tested; every result is traceable to model version and payload; experiments are reproducible via dataset hash, source revision and pretrained model revision.
 
-\textbf{Maintainability and extensibility.} Separate services and dependency spaces allow independent change; the documented contract and the stored scaling parameters make a Phase-2 model a drop-in replacement once serving is connected.
+\emph{Maintainability and extensibility.} Separate services and dependency spaces allow independent change; the documented contract and the stored scaling parameters make a Phase-2 model a drop-in replacement once serving is connected.
 
 \section{Conclusion and Future Work}
 MergeLens demonstrates a transparent, user-controlled PR triage application with a strictly separated offline learning path. A partially fine-tuned ModernBERT classifier predicts historical merge outcomes from PR text with 72\,\% accuracy on balanced held-out data; author metadata changes the error profile rather than overall accuracy. The next step is a narrow serving adapter that tokenizes raw text, loads the versioned checkpoint, reports the artifact identity in every response and is covered by a browser-to-checkpoint end-to-end test. Afterwards, multiple seeds, calibration analysis, temporally consistent features and subgroup error reporting should precede any use of author metadata beyond an explicit opt-in.
 
 \section*{Acknowledgments}
-Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations. All content was reviewed by the authors and checked against the repository state and the recorded experiment artifacts.
+Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations. Following the AI-progressive course model, the team used LLM-based agentic coding assistants guided by repository-level instructions in \texttt{AGENTS.md} for software construction and for drafting this report. All generated content was reviewed by the authors and checked against the repository state, the CI results and the recorded experiment manifests.
 
 \sloppy
 \printbibliography[notcategory=selfref,resetnumbers=true]
