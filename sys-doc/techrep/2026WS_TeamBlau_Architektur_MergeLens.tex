@@ -221,6 +221,7 @@
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \usepackage{enumitem}
 \usepackage{booktabs}
+\usepackage{graphicx}
 \usepackage{array}
 \usepackage{xcolor}
 \linespread{0.97}
@@ -251,13 +252,13 @@ Pull-based development lets external contributors propose changes that maintaine
 
 \emph{Mission statement:} MergeLens gives maintainers a transparent, on-demand signal for ordering their review queue: it estimates from a PR's title and description how likely comparable historical PRs were merged, and shows exactly which data produced that estimate.
 
-The target is deliberately narrow. The positive class is a historically merged PR, the negative class a PR closed without merging. This label is an observable process outcome, not a judgment of code quality and not a causal explanation; MergeLens neither merges nor closes PRs. The contributions of this report are (1)~an architecture that strictly separates offline learning from user-triggered online inference, (2)~a schema-validated, model-independent inference contract whose payload is visible to the user, (3)~an empirical comparison of a text-only and a metadata-fusion classifier, and (4)~a layered verification strategy that states explicitly what each test level does and does not prove. Section~\ref{sec:related} positions the work, Section~\ref{sec:req} derives the architectural drivers, Sections~\ref{sec:arch} and~\ref{sec:deploy} present structure, behavior and deployment, Section~\ref{sec:eval} reports evidence, and Section~\ref{sec:disc} discusses its limits.
+The target is deliberately narrow. The positive class is a historically merged PR, the negative class a PR closed without merging. This label is an observable process outcome, not a judgment of code quality and not a causal explanation; MergeLens neither merges nor closes PRs. The prototype is a proof of concept: the acquisition pipeline streams hourly GH Archive event dumps and is designed to scale with the number of processed hours, but training and evaluation deliberately use a small, balanced sample to demonstrate that the end-to-end approach works. The contributions of this report are (1)~an architecture that strictly separates offline learning from user-triggered online inference, (2)~a schema-validated, model-independent inference contract whose payload is visible to the user, (3)~an empirical comparison of a text-only and a metadata-fusion classifier, and (4)~a layered verification strategy that states explicitly what each test level does and does not prove. Section~\ref{sec:related} positions the work, Section~\ref{sec:req} derives the architectural drivers, Sections~\ref{sec:arch} and~\ref{sec:deploy} present structure, behavior and deployment, Section~\ref{sec:eval} reports evidence, and Section~\ref{sec:disc} discusses its limits.
 
 \section{Related Work}\label{sec:related}
 Gousios et al.\ characterize the pull-based model and show that merge decisions combine technical and social factors \cite{gousios2014pull}. Tsay et al.\ demonstrate that discussion around a contribution shapes its evaluation \cite{tsay2014discussion}. Van der Veen et al.\ prioritize PRs from repository and process features \cite{vanderveen2015prioritizing}, and Dey and Mockus analyze technical and social predictors of PR acceptance in the npm ecosystem \cite{dey2020factors}. In contrast to these feature-engineering approaches, the MergeLens baseline uses only the PR text, encoded by a pretrained Transformer, and treats author metadata as a separately measured extension. Because historical merge labels encode maintainer practice, visibility and community norms, a model can reproduce existing biases; Terrell et al.\ show context-dependent acceptance differences by perceived gender \cite{terrell2017gender}. MergeLens therefore keeps the text baseline independently usable and disables metadata by default. On the architectural side, Sculley et al.\ show that ML systems accumulate hidden coupling between data, training and serving code \cite{sculley2015debt}; this motivates the explicit artifact boundary between the offline and online paths in MergeLens.
 
 \section{Requirements and Architectural Drivers}\label{sec:req}
-The canonical requirements are maintained technology-agnostically in \texttt{sys-doc/REQUIREMENTS.md}; the solution is documented separately in \texttt{sys-doc/ARCHITECTURE.md} with C4-style views \cite{c4model}. Five drivers shape the architecture:
+The project specifies its requirements technology-agnostically as functional requirements, non-functional requirements and seven system-level acceptance scenarios; Table~\ref{tab:acceptance} summarizes the scenarios and their status, which Section~\ref{sec:eval} substantiates. The following drivers shape the architecture:
 \begin{itemize}
   \item \emph{User control:} an estimate is computed only after an explicit user action and is always shown together with probability, model identity, latency and a non-binding notice.
   \item \emph{Offline/online separation:} no user request may trigger training; inference consumes a versioned artifact.
@@ -266,6 +267,27 @@ The canonical requirements are maintained technology-agnostically in \texttt{sys
   \item \emph{Operability:} all runtime services start with a single Compose command.
   \item \emph{Reproducibility:} experiments record dataset hashes, seeds, source revisions and the pretrained model revision.
 \end{itemize}
+
+\begin{table}[t]
+\caption{System-level acceptance scenarios and their status on \texttt{main}.}
+\label{tab:acceptance}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.6\columnwidth}l@{}}
+\toprule
+ID & Scenario & Status \\
+\midrule
+AC-01 & Real PR is loaded, evaluated by the trained baseline and shown with class, $P(\mathrm{merged})$, version and latency & open \\
+AC-02 & Unavailable author data does not block the text baseline & met \\
+AC-03 & A delayed response for PR~A never overwrites PR~B & met \\
+AC-04 & Contract-violating requests are rejected & met \\
+AC-05 & Every PR triggers locked install, checks, tests and build & met \\
+AC-06 & Duplicate groups never cross partitions & met \\
+AC-07 & Served predictions match the recorded trained model & open \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{System Architecture}\label{sec:arch}
 Fig.~\ref{fig:architecture} shows the container and pipeline view, Fig.~\ref{fig:sequence} the central runtime scenario. External systems are GitHub (current PR data) and GH Archive (historical events) \cite{gharchive}. The upper lane is the interactive online path; the lower lane is the offline learning path, which produces model artifacts but is not started during normal operation.
@@ -309,7 +331,7 @@ Fig.~\ref{fig:architecture} shows the container and pipeline view, Fig.~\ref{fig
 \draw[call] (spa) -- node[below,font=\scriptsize,yshift=-1pt]{JSON} (api);
 \draw[todo] (api) -- (pred);
 \draw[todo] (reg) -- node[below,font=\scriptsize,yshift=-1pt]{load} (pred);
-\draw[flow] (gha) -- node[above,font=\scriptsize,xshift=-3mm]{events} (col);
+\draw[flow] (gha) -- node[above,font=\scriptsize]{events} (col);
 \draw[flow] (gh.south east) -- node[pos=.5,right,font=\scriptsize]{enrichment} (col.north west);
 \draw[flow] (col) -- (db);
 \draw[flow] (db) -- (pre);
@@ -331,9 +353,16 @@ Fig.~\ref{fig:architecture} shows the container and pipeline view, Fig.~\ref{fig
 \subsection{Online Path}
 The frontend is a React \cite{react} and TypeScript single-page application built with Vite \cite{vite} and served as static files by Nginx. A GitHub client accepts a full PR URL or the short form \texttt{owner/repo\#number}, calls the GitHub REST API \cite{github-rest-api} directly from the browser and maps the response to an internal type in which a missing description stays explicitly \texttt{null}. A second, non-critical request loads public author metadata; rate limiting or missing fields do not invalidate the PR. An optional GitHub token is held only in React component state, is never persisted to browser storage and is never sent to the inference service.
 
-Evaluation is user-triggered. A \emph{Model JSON} view shows the exact request payload before it is sent, so text-only and metadata-enriched requests cannot be confused. Each evaluation receives a monotonically increasing request identifier; loading another PR invalidates it, so that a late response for PR~A can never overwrite the visible result of PR~B. Results show the predicted class, $P(\mathrm{merged})$, model version, latency and a non-binding notice; a session history allows filtering, sorting and side-by-side comparison. Fig.~\ref{fig:sequence} shows this interaction including the stale-response guard.
+Evaluation is user-triggered. A \emph{Model JSON} view shows the exact request payload before it is sent, so text-only and metadata-enriched requests cannot be confused. Each evaluation receives a monotonically increasing request identifier; loading another PR invalidates it, so that a late response for PR~A can never overwrite the visible result of PR~B. Results show the predicted class, $P(\mathrm{merged})$, model version, latency and a non-binding notice; a session history allows filtering, sorting and side-by-side comparison. Fig.~\ref{fig:sequence} shows this interaction including the stale-response guard, Fig.~\ref{fig:ui} the result view. For demonstrations without a running backend, a local demo mode is clearly labeled as a placeholder in the interface.
 
-\begin{figure}[t]
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig-ui-prediction.png}
+\caption{Result view of the frontend (local demo mode). Predicted class, $P(\mathrm{merged})$, inference mode, model version, latency and the non-binding notice are always shown together.}
+\label{fig:ui}
+\end{figure}
+
+\begin{figure}[!t]
 \centering
 \resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[font=\small,
@@ -365,23 +394,35 @@ Evaluation is user-triggered. A \emph{Model JSON} view shows the exact request p
 The inference service is a FastAPI \cite{fastapi} application with \texttt{GET /health} and \texttt{POST /predict}. Requests contain a non-empty \texttt{title}, a \texttt{description} that may be empty, and optionally seven nullable author features; the strict Pydantic \cite{pydantic} schema rejects unknown fields and type coercion. A PR without a description is therefore sent as an empty string, which preserves the text baseline; the Phase-2 model is only applicable when all seven author features are present, otherwise the text model is used. The response contains \texttt{predicted\_class}, \texttt{merge\_probability}, \texttt{model\_version} and \texttt{latency\_ms}, the latter measuring server-side prediction time only. The frontend additionally checks that the probability lies in $[0,1]$.
 
 \subsection{Offline Path}
-The collector extracts PR events from GH Archive, derives the terminal label and enriches each PR with author data via the GitHub API before storing it in PostgreSQL. Preprocessing cleans text, removes records with missing identifiers or labels and PRs resolved by their own author, discards PRs that the Lingua language detector classifies as non-English with a confidence of at least 0.9, prepares author features and creates class-balanced, duplicate-group-aware splits, so that no PR identity occurs in more than one partition. A tokenization step encodes \texttt{[CLS] title [SEP] description [SEP]} with the ModernBERT tokenizer, keeping the title and truncating the description to a total of 1{,}024 tokens, and exports a Parquet snapshot. The relational database decouples the long-running, rate-limited collection from the repeatable preprocessing runs and allows integrity checks on the collected data before export.
+The collector extracts PR events from GH Archive, derives the terminal label and enriches each PR with author data via the GitHub API before storing it in PostgreSQL. Preprocessing cleans text, removes records with missing identifiers or labels and PRs resolved by their own author, discards PRs that the Lingua language detector classifies as non-English with a confidence of at least 0.9, prepares author features and creates class-balanced, duplicate-group-aware splits, so that no PR identity occurs in more than one partition. A tokenization step encodes \texttt{[CLS] title [SEP] description [SEP]} with the ModernBERT tokenizer, keeping the title and truncating the description to a total of 1{,}024 tokens, and exports a Parquet snapshot.
 
 The classifier is implemented with PyTorch \cite{paszke2019pytorch} and Hugging Face Transformers \cite{wolf2020transformers} and uses ModernBERT-base \cite{warner2025modernbert}, a 149\,M-parameter encoder supporting long sequences. \emph{Phase~1} fine-tunes only the last two Transformer layers and the classification head (10.6\,M trainable parameters) on text. \emph{Phase~2} freezes the selected Phase-1 model and trains a small fusion network (775$\rightarrow$128$\rightarrow$32$\rightarrow$2, 0.1\,M parameters) on the 768-dimensional text representation concatenated with seven \texttt{log1p}-scaled and standardized author features; the scaling parameters are stored with the checkpoint. Both phases train for three epochs with AdamW \cite{loshchilov2019adamw} (learning rate $2\cdot10^{-5}$ resp.\ $10^{-3}$, weight decay 0.01, batch size 8, seed 42, constant schedule) and select the epoch with the highest validation accuracy; accuracy is an adequate selection criterion because the validation split is balanced and both error types are weighted equally. Freezing the Phase-1 model in Phase~2 isolates the contribution of the metadata and keeps the text representation identical between both phases.
 
 \subsection{Key Design Decisions}
-\begin{itemize}
-  \item \emph{Offline/online separation} reduces runtime coupling and resource risk; the price is an explicit artifact hand-over, which is exactly the remaining open step.
-  \item \emph{Model-independent HTTP contract:} the browser sends JSON and never imports model code, so a placeholder, Phase~1 or Phase~2 model can be swapped without frontend changes. Schema evolution must be coordinated explicitly.
-  \item \emph{Text baseline before metadata:} title and description form a stable minimal path; metadata is opt-in because it may encode protected or structurally unequal properties.
-  \item \emph{Browser-side GitHub access} was preferred over a backend proxy with caching: it removes a component and keeps user tokens out of the service, but is subject to the unauthenticated limit of 60 requests per hour, which an optional token raises.
-  \item \emph{Partial fine-tuning} keeps training feasible on a single consumer GPU (one full run: 13\,min 54\,s on an RTX 5070) while preserving pretrained representations; full fine-tuning and classical baselines were not yet compared.
-\end{itemize}
+Table~\ref{tab:adr} records the central decisions in a lightweight architecture-decision format, each with the rejected alternative and the accepted consequence.
+
+\begin{table*}[t]
+\caption{Architecture decisions with alternatives and consequences.}
+\label{tab:adr}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}@{}}
+\toprule
+Decision & Alternative & Rationale & Consequence \\
+\midrule
+Offline/online separation via versioned artifacts & Training and serving in one service & Avoids hidden coupling between data, training and serving \cite{sculley2015debt}; no user request can trigger a GPU workload & Explicit artifact hand-over required; currently the open step \\
+Model-independent JSON contract & Shared model library in the client & Placeholder, Phase~1 and Phase~2 models are exchangeable without frontend changes & Schema changes must be coordinated and versioned \\
+Text baseline, metadata opt-in & Metadata always included & Text is always available; author features may encode structural bias \cite{terrell2017gender} & Two models to maintain and compare \\
+Browser-side GitHub access & Backend proxy with cache & One component less; user tokens never reach the service & Unauthenticated limit of 60 requests/h; optional token raises it \\
+Partial fine-tuning (2 of 22 layers) & Full fine-tuning; classical TF-IDF baseline & Trains in 13\,min 54\,s on one consumer GPU (RTX 5070) while retaining pretrained representations & Full fine-tuning and classical baselines not yet compared \\
+PostgreSQL between collection and preprocessing & File hand-over only & Decouples slow, rate-limited collection from repeatable preprocessing; enables integrity checks & Additional service to operate \\
+\bottomrule
+\end{tabular}
+\end{table*}
 
 \section{Deployment and Continuous Integration}\label{sec:deploy}
-Fig.~\ref{fig:deployment} shows the deployment. Docker Compose \cite{docker-compose} defines four services: frontend, inference, PostgreSQL~17 \cite{postgresql} and the classifier. The classifier belongs to the Compose profile \texttt{training}, so a normal start never launches a training workload. The inference port is bound to the loopback interface and has a health check; the database uses a named volume, an initialization script and a mandatory password from the environment. Model checkpoints and dataset snapshots are kept out of the source repository and shared through a separate Git repository for artifacts, together with run manifests (\texttt{run.json}) that record dataset hash, source revision and model revision.
-
-\begin{figure}[t]
+\begin{figure}[!t]
 \centering
 \resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[font=\small,
@@ -408,6 +449,9 @@ Fig.~\ref{fig:deployment} shows the deployment. Docker Compose \cite{docker-comp
 \caption{UML deployment view. The browser loads the static SPA from \texttt{frontend} and calls GitHub and \texttt{inference} directly. The classifier container runs only on demand.}
 \label{fig:deployment}
 \end{figure}
+
+Fig.~\ref{fig:deployment} shows the deployment. Docker Compose \cite{docker-compose} defines four services: frontend, inference, PostgreSQL~17 \cite{postgresql} and the classifier. The classifier belongs to the Compose profile \texttt{training}, so a normal start never launches a training workload. The inference port is bound to the loopback interface and has a health check; the database uses a named volume, an initialization script and a mandatory password from the environment. Model checkpoints and dataset snapshots are kept out of the source repository and shared through a separate Git repository for artifacts, together with run manifests (\texttt{run.json}) that record dataset hash, source revision and model revision.
+
 
 Two GitHub Actions \cite{github-actions} workflows run on every PR. The frontend workflow installs locked dependencies, type-checks, runs the Vitest \cite{vitest} suite and builds the production bundle. The backend workflow uses three isolated jobs: core tests (collection, preprocessing, inference, database) against a PostgreSQL service container, classifier tests including a two-phase end-to-end run on synthetic data, and a container job that starts frontend, inference and database via Compose, waits for \texttt{/health}, fetches the frontend and posts a sample request to \texttt{/predict}, asserting the response class, the probability range and a non-empty model version. Separate dependency spaces localize failures and avoid forced package compromises. Production hardening (authentication, TLS termination, secret management, public cloud operation) is out of scope; apart from PostgreSQL the runtime services are stateless.
 
