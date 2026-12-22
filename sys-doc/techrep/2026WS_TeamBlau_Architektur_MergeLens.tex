@@ -286,35 +286,56 @@
 \maketitle
 
 \begin{abstract}
-Maintainers of active open-source repositories must decide which pull requests (PRs) to review first. MergeLens is a web-based prototype that supports this triage step: a maintainer selects a PR and explicitly requests a non-binding estimate of whether PRs with similar titles and descriptions were historically merged. The architecture separates an offline path for data acquisition, preprocessing and training from an online path consisting of a React single-page application and a FastAPI inference service. On a balanced held-out set of 736 PRs collected from GH Archive, a partially fine-tuned ModernBERT text classifier reaches 72.0\,\% accuracy (ROC-AUC 0.768); adding seven public author features raises ROC-AUC to 0.793 without changing accuracy. Frontend and inference service share a validated, model-independent contract; loading the trained checkpoint inside the service is the main open integration step.
+Maintainers of active open-source repositories must decide which pull requests (PRs) to review first. MergeLens is a web-based prototype that supports this triage step: a maintainer selects a PR and explicitly requests a non-binding estimate of whether PRs with similar titles and descriptions were historically merged. Its architecture separates an offline path for data acquisition, preprocessing and training from an online path consisting of a React single-page application and a FastAPI inference service, connected by a validated, model-independent HTTP contract. On a balanced held-out set of 736 PRs collected from GH Archive, a partially fine-tuned ModernBERT text classifier reaches 72.0\,\% accuracy (ROC-AUC 0.768); adding seven public author features raises ROC-AUC to 0.793 without changing accuracy. The service currently returns a placeholder prediction; loading the trained checkpoint is the main open integration step.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Pull request triage; ModernBERT; React; \mbox{FastAPI}; Docker Compose; Continuous Integration; Software Architecture.
+Pull request triage; Mining software repositories; ModernBERT; React; \mbox{FastAPI}; PostgreSQL; Docker Compose; Software Architecture.
 \end{IEEEkeywords}
 
 \section{Introduction}
-In pull-based development, maintainers inspect, discuss and finally merge or reject externally proposed changes \cite{gousios2014pull}. Integrators of popular projects name the volume of incoming contributions and their prioritization as a main challenge \cite{gousios2015integrator}, so the order in which PRs are reviewed becomes a practical bottleneck.
+In pull-based development, external contributors propose changes that maintainers inspect, discuss and finally merge or reject \cite{gousios2014pull}. Integrators of popular repositories name the volume of incoming contributions and their prioritization as a main challenge \cite{gousios2015integrator}, and contributors perceive slow responses as a key obstacle \cite{gousios2016integrator}. The order in which PRs are reviewed therefore becomes a practical bottleneck.
 
-\emph{Mission statement:} MergeLens gives maintainers a transparent, on-demand signal for ordering their review queue: it estimates from a PR's title and description how likely comparable historical PRs were merged, and shows exactly which input the estimate was computed from.
+\emph{Mission statement:} MergeLens gives maintainers a transparent, on-demand signal for ordering their review queue. It estimates from a PR's title and description how likely comparable historical PRs were merged and shows exactly which input the estimate was computed from.
 
-The label is an observable process outcome (merged vs.\ closed without merging), not a judgment of code quality; MergeLens never merges or closes PRs. The prototype is a proof of concept: the pipeline processes GH Archive data over a configurable time interval, while training and evaluation deliberately use a small, balanced sample to demonstrate that the approach works end to end.
+The target is deliberately narrow: the positive class is a merged PR, the negative class a PR closed without merging. This label is an observable process outcome, not a judgment of code quality, and MergeLens never merges or closes PRs itself. The system is a proof of concept. Its acquisition pipeline can process GH Archive event data over arbitrary time intervals, while training and evaluation intentionally use a small, balanced sample to demonstrate that the approach works end to end. This report describes the architecture, its rationale, its verification and its current limits.
 
 \section{Related Work}
-Gousios et al.\ show that merge decisions combine technical and social factors \cite{gousios2014pull}, Tsay et al.\ that discussion shapes the evaluation of contributions \cite{tsay2014discussion}. Van der Veen et al.\ prioritize PRs from process features \cite{vanderveen2015prioritizing}, Dey and Mockus model acceptance in the npm ecosystem \cite{dey2020factors}, and Zhang et al.\ summarize the factors studied in this literature \cite{zhang2022pr}. MergeLens differs by using only PR text in its baseline, encoded by a pretrained Transformer \cite{warner2025modernbert}, and by treating author metadata as an opt-in extension, because historical labels can encode bias \cite{terrell2017gender}.
+Gousios et al.\ show that merge decisions combine technical and social factors \cite{gousios2014pull}, and Tsay et al.\ that discussion shapes the evaluation of contributions \cite{tsay2014discussion}. Van der Veen et al.\ prioritize PRs from process features \cite{vanderveen2015prioritizing}, Dey and Mockus model PR acceptance in the npm ecosystem \cite{dey2020factors}, and Zhang et al.\ synthesize and evaluate the factors studied in this literature \cite{zhang2022pr}. MergeLens differs in two respects: its baseline uses only the PR text, encoded by a pretrained Transformer \cite{warner2025modernbert}, and author metadata is an opt-in extension, because historical labels can encode bias, for example by perceived gender \cite{terrell2017gender}. Architecturally, Sculley et al.\ show that machine learning systems accumulate hidden coupling between data, training and serving \cite{sculley2015debt}, which motivates the explicit artifact boundary in MergeLens.
 
-\section{Requirements and Architectural Drivers}
-The requirements are specified technology-agnostically as functional requirements, non-functional requirements and seven acceptance scenarios. Five drivers shape the architecture:
+\section{Architectural Goals}
+The requirements are specified technology-agnostically as functional requirements, non-functional requirements and seven system-level acceptance scenarios. The following goals shape the architecture:
 \begin{itemize}
-  \item \emph{User control:} an estimate is computed only on request and always shown with probability, model version, latency and a non-binding notice.
-  \item \emph{Offline/online separation:} no user request triggers training; inference consumes a versioned artifact.
-  \item \emph{Graceful degradation:} missing descriptions or author data never block the text baseline.
+  \item \emph{User control and transparency:} an estimate is computed only after an explicit user action and is always shown with probability, model version, latency and a non-binding notice.
+  \item \emph{Offline/online separation:} no user request triggers training; inference consumes a versioned model artifact.
+  \item \emph{Graceful degradation:} a missing description or unavailable author data never blocks the text baseline.
   \item \emph{Contract stability:} the browser does not depend on model internals, so models can be exchanged.
-  \item \emph{Reproducibility:} services start with one command; experiments record dataset hash, seed and revisions.
+  \item \emph{Operability and reproducibility:} all online services start with one command; experiments record dataset hash, seed and source and model revisions.
 \end{itemize}
-Five of the seven acceptance scenarios are met; the two requiring the trained model in the online path are open.
+Table~\ref{tab:acceptance} summarizes the acceptance scenarios and their current status, which Section~\ref{sec:evaldisc} substantiates.
 
-\section{Architecture and Implementation}
+\begin{table}[t]
+\caption{System-level acceptance scenarios and their status on the main branch.}
+\label{tab:acceptance}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.6\columnwidth}l@{}}
+\toprule
+ID & Scenario & Status \\
+\midrule
+AC-01 & Real PR is loaded, evaluated by the trained baseline and shown with class, $P(\mathrm{merged})$, version and latency & open \\
+AC-02 & Unavailable author data does not block the text baseline & met \\
+AC-03 & A delayed response for PR~A never overwrites PR~B & met \\
+AC-04 & Contract-violating requests are rejected & met \\
+AC-05 & Every PR triggers locked install, checks, tests and build & met \\
+AC-06 & Duplicate groups never cross partitions & met \\
+AC-07 & Served predictions match the recorded trained model & open \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Architecture of MergeLens}
 \begin{figure*}[t]
 \centering
 \resizebox{\textwidth}{!}{%
@@ -371,12 +392,20 @@ Five of the seven acceptance scenarios are met; the two requiring the trained mo
 \label{fig:architecture}
 \end{figure*}
 
-Fig.~\ref{fig:architecture} shows the container view following C4 conventions \cite{c4model}. The \emph{online path} starts with \texttt{docker compose up}; the \emph{offline path} consists of batch jobs that produce versioned model artifacts.
+\subsection{Overall System and Technology Stack}
+Fig.~\ref{fig:architecture} shows the container and pipeline view following C4 conventions \cite{c4model}. External systems are the GitHub REST API \cite{github-rest-api} for current PR data and GH Archive \cite{gharchive} for historical events. The upper lane is the interactive \emph{online path} (React, TypeScript, Vite \cite{vite}, Nginx; Python, FastAPI \cite{fastapi}, Pydantic \cite{pydantic}). The lower lane is the \emph{offline path} (Python batch jobs, PostgreSQL \cite{postgresql}, PyTorch \cite{paszke2019pytorch}, Hugging Face Transformers \cite{wolf2020transformers}), which produces model artifacts but never runs during normal operation. The dashed amber element marks the not yet implemented link between both paths.
 
-\subsection{Online Path}
-The frontend is a React \cite{react} and TypeScript application served by Nginx. It accepts a PR URL or \texttt{owner/repo\#number}, calls the GitHub REST API \cite{github-rest-api} directly from the browser and maps the response to an internal type; a missing description remains explicit. Author metadata is loaded by a second, non-critical request. An optional GitHub token stays in component state and never reaches the backend.
+\subsection{Presentation Tier}
+The frontend is a single-page application served as static files. A GitHub client accepts a PR URL or \texttt{owner/repo\#number}, calls the GitHub API directly from the browser and maps the response to an internal type in which a missing description stays explicit. Author metadata is loaded by a second, non-critical request, so rate limiting never invalidates the PR. An optional GitHub token is kept only in component state and never sent to the backend.
 
-Evaluation is user-triggered. A \emph{Model JSON} view shows the exact request payload before sending. Each evaluation receives a new request identifier; loading another PR invalidates it, so a late response for PR~A can never overwrite the result of PR~B (Fig.~\ref{fig:sequence}). Results show class, $P(\mathrm{merged})$, model version, latency and a non-binding notice; a session history supports sorting and comparison. Responses are additionally validated on the client, including the probability range.
+Evaluation is user-triggered. A \emph{Model JSON} view shows the exact request payload before it is sent, so text-only and metadata-enriched requests cannot be confused. Each evaluation receives a new request identifier; loading another PR invalidates it, so a late response for PR~A can never overwrite the result of PR~B (Fig.~\ref{fig:sequence}). Responses are validated on the client, including the probability range, and a session history supports sorting and side-by-side comparison. A clearly labeled demo mode allows presentations without a running backend; Fig.~\ref{fig:ui} shows the result view.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig-ui-prediction.png}
+\caption{Result view of the frontend in its local demo mode (\texttt{local-demo-heuristic-v0}), a client-side stand-in that is independent of the backend placeholder \texttt{dummy-random-v1}. Class, $P(\mathrm{merged})$, inference mode, model version, latency and the non-binding notice are always shown together.}
+\label{fig:ui}
+\end{figure}
 
 \begin{figure}[!t]
 \centering
@@ -417,17 +446,37 @@ Evaluation is user-triggered. A \emph{Model JSON} view shows the exact request p
 \label{fig:sequence}
 \end{figure}
 
-The inference service is a FastAPI \cite{fastapi} application with \texttt{GET /health} and \texttt{POST /predict}. Requests contain a non-empty title, a possibly empty description and seven optional author features; the strict Pydantic schema rejects unknown fields. The response contains class, probability, model version and server-side latency.
+\subsection{Application Tier}
+The inference service offers \texttt{GET /health} and \texttt{POST /predict}. A request contains a non-empty title, a possibly empty description and seven optional author features; the strict schema rejects unknown fields and implicit type coercion. A PR without a description is sent as an empty string, which preserves the text baseline; Phase~2 applies only when all seven author features are present. The response contains predicted class, merge probability, model version and server-side latency. The service currently answers with the placeholder \texttt{dummy-random-v1}. The planned adapter loads the checkpoint referenced by a run manifest at startup, reports a failed load via \texttt{/health} and returns the run identifier as model version; since the contract is model-independent, this requires no frontend change.
 
-\subsection{Offline Path}
-The collector reads hourly GH Archive dumps \cite{gharchive}, derives the terminal label, enriches PRs via the GitHub API and stores them in PostgreSQL. Preprocessing removes incomplete and self-resolved PRs as well as confidently non-English text, groups near-duplicates and creates balanced splits in which no duplicate group crosses partitions. The ModernBERT tokenizer encodes title and description (up to 1{,}024 tokens).
+The classifier is based on ModernBERT-base \cite{warner2025modernbert}, a 149\,M-parameter encoder for long inputs. \emph{Phase~1} fine-tunes only the last two of 22 layers and the classification head on title and description (up to 1{,}024 tokens). \emph{Phase~2} freezes this model and trains a small fusion network on its text representation concatenated with seven scaled author features (e.g., followers, public repositories, account age). Both phases train for three epochs with AdamW \cite{loshchilov2019adamw} (learning rates $2\cdot10^{-5}$ and $10^{-3}$, batch size 8, seed 42) and keep the epoch with the best validation accuracy, an adequate criterion because the validation split is balanced. The scaling parameters of the author features are stored with the checkpoint, and the pretrained weights are pinned to a fixed model revision. Freezing Phase~1 isolates the contribution of the metadata and keeps the text representation identical in both phases.
 
-The classifier uses ModernBERT-base \cite{warner2025modernbert}. \emph{Phase~1} fine-tunes the last two of 22 layers and the classification head on text; \emph{Phase~2} freezes this model and trains a small fusion network on the text representation concatenated with seven scaled author features. Both phases train for three epochs (seed 42) and keep the epoch with the best validation accuracy.
+\subsection{Data Tier}
+The collector reads hourly GH Archive dumps for a configurable interval, extracts PR events, derives the terminal label, enriches each PR via the GitHub API and stores it in PostgreSQL~17. Preprocessing removes records with missing identifiers or labels and PRs closed by their own author, because their outcome reflects no integrator decision. It discards PRs that the Lingua detector \cite{lingua} classifies as non-English with a confidence of at least 0.9, prepares author features and creates class-balanced splits. Near-duplicate PRs (MinHash \cite{broder1997minhash}, Jaccard similarity $\geq 0.85$) form a duplicate group, and each group is assigned to exactly one partition, preventing leakage between training and test data. A final tokenization step encodes title and description with the ModernBERT tokenizer, keeps the title and truncates the description, and exports a Parquet snapshot for training. Model checkpoints and dataset snapshots are versioned in a separate artifact repository together with a run manifest (\texttt{run.json}).
 
-\subsection{Design Decisions}
-\emph{Offline/online separation} avoids hidden coupling between training and serving \cite{sculley2015debt} and keeps GPU workloads out of user requests, at the price of an explicit artifact hand-over. The \emph{model-independent JSON contract} allows exchanging placeholder, Phase~1 and Phase~2 models without frontend changes. \emph{Browser-side GitHub access} removes a proxy component and keeps tokens out of the service, but is subject to GitHub rate limits. \emph{Partial fine-tuning} trains in 14 minutes on one consumer GPU while keeping pretrained representations.
+\subsection{Key Design Decisions}
+Table~\ref{tab:adr} records the central decisions in a lightweight architecture-decision format \cite{nygard2011adr}, each with the rejected alternative and the accepted consequence.
 
-\section{Deployment and Testing}
+\begin{table*}[t]
+\caption{Architecture decisions with alternatives and consequences.}
+\label{tab:adr}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}@{}}
+\toprule
+Decision & Alternative & Rationale & Consequence \\
+\midrule
+Offline/online separation via versioned artifacts & Training and serving in one service & Avoids hidden coupling between data, training and serving \cite{sculley2015debt}; no user request can trigger a GPU workload & Explicit artifact hand-over required; currently the open step \\
+Model-independent JSON contract & Shared model library in the client & Placeholder, Phase~1 and Phase~2 models are exchangeable without frontend changes & Schema changes must be coordinated and versioned \\
+Text baseline, metadata opt-in & Metadata always included & Text is always available; author features may encode structural bias \cite{terrell2017gender} & Two models to maintain and compare \\
+Browser-side GitHub access & Backend proxy with cache & One component less; user tokens never reach the service & Unauthenticated limit of 60 requests/h; live API input may differ from the GH Archive training input (serving skew) \\
+Partial fine-tuning (2 of 22 layers) & Full fine-tuning; classical TF-IDF baseline & Trains in 13\,min 54\,s on one consumer GPU (RTX 5070); upper layers adapt to the task while lower layers keep pretrained representations & Full fine-tuning and classical baselines not yet compared \\
+PostgreSQL between collection and preprocessing & File hand-over only & Decouples slow, rate-limited collection from repeatable preprocessing; enables integrity checks & Additional service to operate \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
 \begin{figure}[!t]
 \centering
 \resizebox{\columnwidth}{!}{%
@@ -457,9 +506,12 @@ The classifier uses ModernBERT-base \cite{warner2025modernbert}. \emph{Phase~1} 
 \label{fig:deployment}
 \end{figure}
 
-Docker Compose \cite{docker-compose} defines frontend, inference, PostgreSQL and the classifier (Fig.~\ref{fig:deployment}); the classifier belongs to a separate \texttt{training} profile and never starts during normal operation. Checkpoints and run manifests (dataset hash, source and model revision) are kept in a separate artifact repository.
+\subsection{Infrastructure and Deployment}
+Docker Compose \cite{docker-compose} defines frontend (Nginx), inference (Uvicorn), PostgreSQL and the classifier on one Docker host (Fig.~\ref{fig:deployment}). The classifier belongs to a separate \texttt{training} profile and never starts during normal operation. Inference and database ports are bound to the loopback interface; the database uses a named volume and a mandatory password from the environment. Authentication, TLS and cloud operation are out of scope for the prototype.
 
-Testing is layered: unit tests cover each pipeline stage and client, integration tests use a real database, contract tests check the HTTP schema in-process and in containers. Two GitHub Actions \cite{github-actions} workflows run these checks on every PR. The frontend workflow installs locked dependencies, type-checks, runs the Vitest \cite{vitest} suite and builds the bundle. The backend workflow runs unit and database integration tests against a PostgreSQL service container, classifier tests including a two-phase run on synthetic data, and a container job that starts the stack via Compose and checks \texttt{/health}, the frontend and a sample \texttt{/predict} response. Table~\ref{tab:verification} summarizes the evidence and its limits.
+\section{Evaluation and Discussion}\label{sec:evaldisc}
+\subsection{Software Verification}
+Testing is layered: unit tests cover each pipeline stage and client, integration tests use a real PostgreSQL instance, and contract tests check the HTTP schema in-process and in containers. Two GitHub Actions \cite{github-actions} workflows run on every PR. The frontend workflow type-checks, runs the Vitest \cite{vitest} suite and builds the bundle; the backend workflow runs core and database tests against a PostgreSQL service container, classifier tests including a two-phase run on synthetic data, and a container job that starts the stack via Compose and checks \texttt{/health}, the frontend and a sample \texttt{/predict} response. Table~\ref{tab:verification} states what each level proves and what it does not.
 
 \begin{table}[t]
 \caption{Verification evidence on the main branch.}
@@ -474,16 +526,13 @@ Level & Result & Limit \\
 Unit / DB integration & 138 passed, 5 skipped; classifier: 11 passed & components in isolation \\
 Frontend & 23 tests, type check, build & mocked \texttt{fetch} \\
 Container contract & stack reachable via Compose & placeholder model \\
-Browser E2E & not implemented & no system-level test \\
+Browser end-to-end & not implemented & no system-level test \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Evaluation}
-The run used 7{,}360 English PRs (5{,}888/736/736 for training, validation and test), balanced per split. Table~\ref{tab:results} reports the held-out results.
-
 \begin{table}[t]
-\caption{Held-out test results (736 PRs, balanced, threshold 0.5).}
+\caption{Held-out test results (736 PRs, balanced, threshold 0.5). Dataset SHA-256 prefix \texttt{af7aeda6}, training commit \texttt{7af4838}.}
 \label{tab:results}
 \centering
 \scriptsize
@@ -497,25 +546,23 @@ Macro-F1 & 0.720 & 0.716 \\
 ROC-AUC & 0.768 & 0.793 \\
 Log-loss & 0.585 & 0.556 \\
 Recall merged / closed & 0.698 / 0.742 & 0.848 / 0.592 \\
-TN / FP / FN / TP & 273 / 95 / 111 / 257 & 218 / 150 / 56 / 312 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Both models clearly exceed the 50\,\% chance level (95\,\% Wilson interval for 72.0\,\%: 68.7--75.1\,\% \cite{wilson1927}), so text alone carries a usable signal. Author metadata improves ranking (ROC-AUC) and log-loss but not accuracy: at the default threshold it finds 55 more merged PRs at the cost of 55 more false merge predictions. Whether this trade-off is desirable depends on the maintainer, which supports keeping metadata optional.
+\subsection{Model Evaluation}
+The experiment used 7{,}360 English PRs, split into 5{,}888/736/736 PRs for training, validation and test and balanced per split. Both models clearly exceed the 50\,\% chance level (Table~\ref{tab:results}; 95\,\% Wilson interval for 72.0\,\%: 68.7--75.1\,\% \cite{wilson1927}), so the text alone carries a usable signal. Author metadata improves ranking quality but not accuracy: it detects 55 more merged PRs at the cost of 55 more false merge predictions. Whether this trade-off is desirable depends on the maintainer, which supports keeping metadata optional.
 
-\section{Discussion and Limitations}
-\emph{Interface integration is not model integration.} A valid schema and a green container test do not prove that a trained model answers. The service still returns a placeholder (\texttt{dummy-random-v1}); we mark this gap in Fig.~\ref{fig:architecture} instead of presenting offline metrics as online behavior. The planned adapter loads the checkpoint referenced by its run manifest and reports the run identifier as model version.
+\subsection{Lessons Learned and Limitations}
+\emph{Interface integration is not model integration:} a valid schema and a green container test do not prove that a trained model answers. We therefore mark the gap in Fig.~\ref{fig:architecture} instead of presenting offline metrics as online behavior. Five of the seven acceptance scenarios are met; the two that require the trained model in the online path are open. Strengths are the handling of race conditions, partial data and contract violations, all covered by regression tests, and the traceability of every displayed result to its payload and model version. The prototype also shows that the data volume is concentrated in acquisition, not in serving: GH Archive provides a continuous hourly event stream of the whole public GitHub, whereas the model needs only a few thousand clean, labeled and deduplicated PRs. Filtering, enrichment and deduplication are therefore the stages that must scale with the processed time interval, while the online path handles single requests and is independent of the training data size.
 
-\emph{Strengths.} Race conditions, partial data and contract violations are handled and regression-tested, every displayed result is traceable to its payload and model version, and separate services allow independent change.
+\emph{Threats to validity.} The results stem from a single seed and configuration without hyperparameter optimization, and no classical baseline (e.g., TF-IDF with logistic regression) was trained, so the gain of the Transformer over simpler models is not quantified. Author data fetched via the API after a PR was closed may contain later profile changes, a potential temporal leakage that mainly affects Phase~2. A historical merge is only a proxy for review priority, and the balanced test set differs from real merge rates, so accuracy is not representative of deployment. Calibration, subgroup error rates, end-to-end latency with the real model and usability with maintainers have not yet been evaluated.
 
-\emph{Limitations.} Results stem from one configuration and one seed; the balanced test set differs from real merge rates; author data fetched later may contain post-hoc changes; usability, calibration and real end-to-end latency are not yet evaluated.
-
-\section{Conclusion}
-MergeLens provides a transparent, user-controlled PR triage prototype and a separated offline learning path. A partially fine-tuned ModernBERT classifier predicts historical merge outcomes from PR text with 72\,\% accuracy on balanced data. Next steps are the serving adapter, a browser-to-model end-to-end test and broader evaluation (seeds, baselines, calibration).
+\section{Conclusion and Future Work}
+MergeLens provides a transparent, user-controlled triage application and a strictly separated offline learning path; a partially fine-tuned ModernBERT classifier predicts historical merge outcomes from PR text with 72\,\% accuracy on balanced data. Next steps are the serving adapter, a browser-to-model end-to-end test, and a broader evaluation with multiple seeds, simple baselines and calibration.
 
 \section*{Acknowledgments}
-Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations. All content was reviewed by the authors and checked against the repository state and the recorded experiment manifests.
+Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations. Following the AI-progressive course model, the team used LLM-based agentic coding assistants guided by repository-level instructions (\texttt{AGENTS.md}) for software construction, test generation and for drafting and reviewing this report, including a simulated review against the course's assessment criteria. All generated content was reviewed by the authors and checked against the repository state, the CI results and the recorded experiment manifests.
 
 \sloppy
 \printbibliography[notcategory=selfref,resetnumbers=true]
