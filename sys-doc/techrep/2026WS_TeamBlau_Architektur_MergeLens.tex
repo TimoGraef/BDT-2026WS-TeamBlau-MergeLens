@@ -1,25 +1,23 @@
 \PassOptionsToPackage{type=CC,modifier=by,version=4.0}{doclicense}
-\documentclass[conference,a4paper,flushend]{cs-techrep}
+\documentclass[conference,a4paper]{cs-techrep}
 \pdfoutput=1
 
 \addbibresource{embedded.bib}
 \addbibresource{webdev_commons.bib}
 \addbibresource{cpn_all_all.bib}
-\AtBeginBibliography{\scriptsize\setlength{\bibitemsep}{0pt}}
 
 \cstechrepAuthorListTex{Timo Gr\"af, Maria Lyoteva, Dominik Schwagerl, Tsvetan Stanchev,\\ Christoph P.\ Neumann\,\orcidlink{0000-0002-5936-631X}}
 \cstechrepAuthorListBib{Gr\noexpand\"{a}f, Timo and Lyoteva, Maria and Schwagerl, Dominik and Stanchev, Tsvetan and Neumann, Christoph P.}
-\cstechrepTitleTex{MergeLens: A React- and FastAPI-based Web Application for Transparent Pull Request Triage with a ModernBERT Classifier}
-\cstechrepTitleBib{{MergeLens}: A React- and FastAPI-based Web Application for Transparent Pull Request Triage with a {ModernBERT} Classifier}
+\cstechrepTitleTex{MergeLens: A React- and FastAPI-based Web Application for Transparent Pull Request Triage}
+\cstechrepTitleBib{{MergeLens}: A React- and FastAPI-based Web Application for Transparent Pull Request Triage}
 \cstechrepDepartment{CyberLytics\-/Lab at the Department of Electrical Engineering, Media and Computer Science}
 \cstechrepInstitution{Ostbayerische Technische Hochschule Amberg\-/Weiden}
 \cstechrepAddress{Amberg, Germany}
-\cstechrepType{Tech. rep.}
+\cstechrepType{Technical Report}
 \cstechrepYear{2026}
 \cstechrepMonth{12}
 \cstechrepNumber{ModA-TR-2026WS-BDT-TeamBlau-MergeLens}
 \cstechrepLang{english}
-\IEEEspecialpapernotice{\cstechrepType: \cstechrepNumber, December \cstechrepYear}
 
 \filecontentsForceExpansion|[]
 \begin{filecontents*}[overwrite]{selfref.bib}
@@ -156,15 +154,11 @@
 \usepackage{graphicx}
 \usepackage{array}
 \usepackage{xcolor}
-\linespread{0.97}
-\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
-\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
 
 \definecolor{mlblue}{RGB}{20,70,115}
 \definecolor{mlcyan}{RGB}{215,235,244}
 \definecolor{mllight}{RGB}{242,246,249}
 \definecolor{mlamber}{RGB}{176,96,0}
-\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
 \hyphenation{Merge-Lens Type-Script Fast-API Post-gre-SQL Modern-BERT}
 
 \begin{document}
@@ -190,9 +184,9 @@ The prediction target is deliberately narrow. A PR counts as positive if it was 
 Gousios et al.\ find that the merge decision is mainly influenced by whether a PR touches recently modified code \cite{gousios2014pull}, and Tsay et al.\ show that the discussion around a PR shapes how it is evaluated \cite{tsay2014discussion}. Van der Veen et al.\ prioritize PRs automatically based on process features \cite{vanderveen2015prioritizing}, and Zhang et al.\ systematically compare the factors that previous studies associated with PR decisions \cite{zhang2022pr}. These approaches rely on hand-crafted features. MergeLens instead uses the text of the PR, encoded by a pretrained Transformer \cite{warner2025modernbert}, and treats author information as an optional extension. On the architectural side, Sculley et al.\ describe how machine learning systems accumulate hidden coupling between data, training and serving \cite{sculley2015debt}; this observation motivates the strict separation of training and serving in MergeLens.
 
 \section{Architectural Goals}
-The requirements of MergeLens lead to four architectural goals. First, \emph{user control}: an estimate is computed only when the user explicitly requests it, and it is always shown together with the model version and a notice that it is not binding. Second, \emph{separation of training and serving}: no user request may trigger training; the online system only consumes versioned model artifacts. Third, \emph{robustness against incomplete data}: a missing description or unavailable author data must not prevent a prediction. Fourth, \emph{exchangeable models}: the frontend must not depend on model internals, so that a model can be replaced without changing the user interface.
+MergeLens interacts with two external systems: the GitHub REST API, which provides current data about PRs and their authors, and GH Archive, which provides the history of public GitHub events. Two preconditions shape the design: unauthenticated GitHub requests are limited to 60 per hour, and training requires a GPU that is not available at serving time. The requirements lead to four architectural goals. First, \emph{user control}: an estimate is computed only when the user explicitly requests it, and it is always shown together with the model version and a notice that it is not binding. Second, \emph{separation of training and serving}: no user request may trigger training; the online system only consumes versioned model artifacts. Third, \emph{robustness against incomplete data}: a missing description or unavailable author data must not prevent a prediction. Fourth, \emph{exchangeable models}: the frontend must not depend on model internals, so that a model can be replaced without changing the user interface. These goals result in a service-oriented architecture with a browser-based client, a stateless REST service and a batch pipeline.
 
-\section{Architecture}
+\section{Architecture of MergeLens}
 \begin{figure*}[t]
 \centering
 \resizebox{\textwidth}{!}{%
@@ -246,9 +240,10 @@ The requirements of MergeLens lead to four architectural goals. First, \emph{use
 \label{fig:architecture}
 \end{figure*}
 
-Fig.~\ref{fig:architecture} gives an overview of the system. The upper part shows the online path, which runs permanently and serves interactive requests. The lower part shows the offline path, a sequence of batch jobs that produces the trained model. Both paths meet only in the model artifacts.
+\subsection{Technology Stack and Overall System}
+Fig.~\ref{fig:architecture} gives an overview of the system. The upper part shows the online path, which runs permanently and serves interactive requests. The lower part shows the offline path, a sequence of batch jobs that produces the trained model. Both paths meet only in the model artifacts. The online path uses TypeScript in the browser and Python on the server; the offline path is implemented entirely in Python.
 
-\subsection{Frontend}
+\subsection{Presentation Tier}
 The frontend is a single-page application built with React \cite{react}, TypeScript and Vite \cite{vite} and served as static files by Nginx. The user enters a PR as URL or in the form \texttt{owner/repo\#number}. The frontend then calls two endpoints of the GitHub REST API \cite{github-rest-api} directly from the browser: \texttt{GET /repos/\{owner\}/\{repo\}/pulls/\{number\}} for the PR itself and \texttt{GET /users/\{login\}} for its author.
 
 From these responses the frontend builds three views. The author profile shows avatar, name, followers, public repositories and the age of the account at the time the PR was opened. The PR overview shows title, source and target branch, the size of the change and the description. The prediction view shows the predicted class, the merge probability, the model version and the latency, together with the exact data sent to the model. If the author request fails, for example because of GitHub's rate limit, the PR is still shown and can still be evaluated on its text alone.
@@ -294,12 +289,12 @@ A prediction is requested only when the user clicks \emph{Evaluate}. Because the
 \label{fig:sequence}
 \end{figure}
 
-\subsection{Inference Service}
+\subsection{Application Tier}
 The inference service is a FastAPI \cite{fastapi} application with two endpoints. \texttt{GET /health} reports whether the service is ready and which model it serves. \texttt{POST /predict} accepts the title, the description and seven optional author features, validates them with a strict Pydantic \cite{pydantic} schema and returns the predicted class, the merge probability, the model version and the processing time.
 
 At startup, the service loads the trained checkpoints and verifies their manifests. If all seven author features are present, it uses the model that combines text and author data; otherwise it falls back to the text-only model. Tokenization and feature scaling reuse the code of the training pipeline, so the service processes an input exactly as the model saw its training data. Since the frontend only depends on the response format, it did not have to change when the trained model replaced the initial placeholder.
 
-\subsection{Data Pipeline and Classifier}
+\subsection{Data Tier and Offline Pipeline}
 The collector reads hourly event archives from GH Archive \cite{gharchive}, extracts PRs that were either merged or closed without merging, completes them via the GitHub REST API and stores them in PostgreSQL \cite{postgresql}. Preprocessing removes incomplete records and PRs closed by their own author, keeps English texts, and groups near-identical PRs so that no group is split between training and test data. Finally, title and description are tokenized for the model.
 
 The classifier is based on ModernBERT-base \cite{warner2025modernbert}, which can process long inputs of up to 8{,}192 tokens. Training uses PyTorch \cite{paszke2019pytorch} and Hugging Face Transformers \cite{wolf2020transformers} and proceeds in two phases. Phase~1 fine-tunes the upper layers of ModernBERT on title and description. Phase~2 keeps this model fixed and trains a small additional network that combines its text representation with seven public author features such as followers, public repositories and account age. Keeping Phase~1 fixed makes the contribution of the author data directly visible. Each phase stores its weights together with a manifest that records the dataset hash, the code version and all parameters.
@@ -307,10 +302,10 @@ The classifier is based on ModernBERT-base \cite{warner2025modernbert}, which ca
 \subsection{Design Decisions}
 Three decisions shape the architecture. \emph{Training and serving are separated} by versioned artifacts. This keeps expensive GPU workloads out of user requests and avoids the hidden coupling described by Sculley et al.\ \cite{sculley2015debt}; the price is an explicit hand-over of model files. \emph{The browser calls GitHub directly} instead of going through a backend proxy. This saves a component and keeps personal access tokens out of the backend, but makes the application subject to GitHub's rate limits. \emph{The interface between frontend and inference service is model-independent.} This allowed frontend and model to be developed in parallel and made the switch from the placeholder to the trained model a backend-only change.
 
-\section{Deployment and Quality Assurance}
-\begin{figure}[!t]
+\subsection{Infrastructure and Deployment}
+\begin{figure*}[t]
 \centering
-\resizebox{\columnwidth}{!}{%
+\resizebox{0.75\textwidth}{!}{%
 \begin{tikzpicture}[font=\small,
   node3/.style={draw=mlblue,line width=.7pt,fill=mllight,align=left,inner sep=5pt},
   ctr/.style={draw=mlblue,line width=.6pt,fill=white,rounded corners=1.5pt,align=center,minimum width=24mm,minimum height=9mm},
@@ -324,10 +319,10 @@ Three decisions shape the architecture. \emph{Training and serving are separated
 \node[node3,fit=(fe)(inf)(db)(tr)(jobs),inner sep=7pt,label={[font=\small\bfseries,anchor=south west]north west:$\ll$device$\gg$ Docker host (developer machine or CI runner)}] (host) {};
 \end{scope}
 \node[ctr,fill=mlcyan] (br) at (0,-4.3) {$\ll$device$\gg$\\Browser};
-\node[ctr,fill=mlcyan] (gh) at (3.4,-4.3) {$\ll$external$\gg$\\GitHub REST API};
+\node[ctr,fill=mlcyan] (gh) at (3.9,-4.3) {$\ll$external$\gg$\\GitHub REST API};
 \node[ctr,fill=mlcyan] (art) at (6.8,-4.3) {$\ll$external$\gg$\\Artifact repository};
 \draw[c] (br) -- node[left]{HTTP} (fe);
-\draw[c] (br) -- node[below,font=\footnotesize]{HTTPS} (gh);
+\draw[c] (br) -- node[above,font=\footnotesize]{HTTPS} (gh);
 \draw[c] (br.north east) -- node[pos=.35,left]{JSON} (inf.south west);
 \draw[c] (jobs) -- node[right,font=\footnotesize]{SQL} (db);
 \draw[c,dashed] (tr.south east) -- node[pos=.5,right,font=\footnotesize]{git push} ([xshift=6mm]art.north);
@@ -335,9 +330,11 @@ Three decisions shape the architecture. \emph{Training and serving are separated
 \end{tikzpicture}}
 \caption{UML deployment view. The browser loads the static SPA from \texttt{frontend} and calls GitHub and \texttt{inference} directly; the classifier container runs only on demand. Checkpoints are mounted read-only into \texttt{inference}.}
 \label{fig:deployment}
-\end{figure}
+\end{figure*}
 
-All runtime components are defined in a single Docker Compose \cite{docker-compose} file (Fig.~\ref{fig:deployment}): the frontend, the inference service, the PostgreSQL database and the training container. The training container belongs to a separate profile and is started only on demand. The trained checkpoints are mounted read-only into the inference service, and database and inference ports are only reachable from the local machine.
+All runtime components are defined in a single Docker Compose \cite{docker-compose} file (Fig.~\ref{fig:deployment}): the frontend, the inference service, the PostgreSQL database and the training container. The training container belongs to a separate profile and is started only on demand. The trained checkpoints are mounted read-only into the inference service, and database and inference ports are only reachable from the local machine. The database password is supplied via environment variables, and personal GitHub tokens never leave the browser. Major versions are pinned: React~19, FastAPI~0.165, PostgreSQL~17, PyTorch~2.8 and Transformers~4.57. User authentication and TLS are outside the scope of the prototype.
+
+\section{Quality Assurance}
 
 Quality assurance relies on automated tests at several levels. Unit tests cover each pipeline stage and the frontend services, integration tests run against a real PostgreSQL instance, and contract tests check the HTTP interface of the inference service. A dedicated test trains small checkpoints with the production training code and checks that the running service reproduces their offline predictions. Two GitHub Actions \cite{github-actions} workflows execute these tests on every pull request. The frontend workflow additionally checks types and builds the production bundle, and the backend workflow starts the complete stack with Docker Compose and sends a sample request through it.
 
@@ -362,19 +359,19 @@ Recall (closed) & 0.74 & 0.59 \\
 
 Both models are clearly better than guessing, which would yield 50\,\% on balanced data. The text of a PR therefore carries a real signal about its outcome. Adding author data does not change the accuracy, but it changes the behavior of the model: it recognizes more of the merged PRs, at the cost of wrongly predicting a merge for more of the closed ones. Its higher ROC-AUC shows that it ranks PRs better overall. Whether this trade-off is useful depends on the maintainer, which supports keeping author data optional.
 
-\section{Discussion}
+\section{Discussion and Lessons Learned}
 The architecture met its goals. The separation of training and serving allowed the team to develop the data pipeline, the classifier and the web application largely independently, and the model-independent interface allowed the trained model to replace the placeholder without touching the frontend. Handling incomplete author data and concurrent requests in the frontend turned out to be as important for a reliable user experience as the model itself.
 
 The main lesson concerns integration. A green contract test only proves that the interface is correct, not that a trained model answers behind it. Only the test that compares served with offline predictions closes this gap.
 
 The evaluation has clear limits. It is based on a single training run, uses a balanced test set that does not reflect the real ratio of merged to closed PRs, and does not include a simpler baseline such as a bag-of-words model. Author data was retrieved after the PRs were closed and may therefore contain later changes. Finally, a historical merge is only an indirect indicator of how urgently a PR should be reviewed, and the usefulness of MergeLens for maintainers has not yet been studied.
 
-\section{Conclusion}
+\section{Conclusion and Future Work}
 MergeLens shows that a transparent PR triage tool can be built from a clearly separated offline learning path and a lightweight online application. A partially fine-tuned ModernBERT model predicts historical merge outcomes from the PR text alone with 72\,\% accuracy on balanced data. Future work includes an end-to-end test from browser to model, repeated training runs with simple baselines, and a study with maintainers.
 
 \section*{Acknowledgments}
 Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations. All generated content was reviewed by the authors and checked against the repository and the recorded experiment results.
 
 \sloppy
-\printbibliography[notcategory=selfref,resetnumbers=true]
+\printbibliography[notcategory=selfref]
 \end{document}
