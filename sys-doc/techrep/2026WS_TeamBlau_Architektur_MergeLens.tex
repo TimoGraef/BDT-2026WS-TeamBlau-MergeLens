@@ -259,33 +259,37 @@ A prediction is requested only when the user clicks \emph{Evaluate}. Because the
   ret/.style={-{Latex[length=1.6mm]},line width=.6pt,dashed,draw=black!60},
   frag/.style={draw=black!55,line width=.5pt},
   ftag/.style={font=\footnotesize\bfseries,anchor=north west,fill=white,inner sep=1pt,draw=black!55}]
-\foreach \x/\n/\t in {2.5/f/Frontend,5/g/GitHub REST,7.5/i/Inference} {
+\begin{scope}[shift={(0,0.15)},line width=.6pt]
+\draw (0,0.32) circle (0.1); \draw (0,0.22)--(0,0.02); \draw (-0.14,0.15)--(0.14,0.15); \draw (0,0.02)--(-0.11,-0.14); \draw (0,0.02)--(0.11,-0.14);
+\end{scope}
+\node[font=\small] at (0,-0.2) {User};
+\draw[black!35,dashed] (0,-0.4) -- (0,-8.6);
+\foreach \x/\n/\t in {2.6/f/Frontend,5.2/i/Inference,7.8/g/GitHub REST API} {
   \node[ll] (\n) at (\x,0) {\t};
   \draw[black!35,dashed] (\x,-0.35) -- (\x,-8.6);
 }
-\draw[msg,{Circle[length=1.4mm]}-{Latex[length=1.6mm]}] (0.4,-0.8) -- node[above]{load PR A} (2.5,-0.8);
-\draw[msg] (2.5,-1.25) -- node[above]{GET pull, user} (5,-1.25);
-\draw[ret] (5,-1.7) -- node[above]{PR, author data} (2.5,-1.7);
-\draw[ret,-{Circle[length=1.4mm]}] (2.5,-2.15) -- node[above]{preview, Model JSON} (0.4,-2.15);
-\draw[msg,{Circle[length=1.4mm]}-{Latex[length=1.6mm]}] (0.4,-2.75) -- node[above]{evaluate} (2.5,-2.75);
-\draw[msg] (2.5,-3.05) -- ++(0.35,0) -- ++(0,-0.3) -- ++(-0.35,0);
-\node[anchor=west,font=\footnotesize] at (2.9,-3.20) {$id_A \leftarrow \mathit{id}+1$};
-\draw[msg] (2.5,-3.85) -- node[above]{POST /predict ($id_A$)} (7.5,-3.85);
-\draw[msg,{Circle[length=1.4mm]}-{Latex[length=1.6mm]}] (0.4,-4.35) -- node[above]{load PR B (optional)} (2.5,-4.35);
-\draw[ret] (7.5,-4.85) -- node[above]{class, $P$, version, latency} (2.5,-4.85);
-\draw[msg] (2.5,-5.15) -- ++(0.35,0) -- ++(0,-0.3) -- ++(-0.35,0);
-\node[anchor=west,font=\footnotesize] at (2.9,-5.30) {validate schema, $P\in[0,1]$};
-% alt fragment
-\draw[frag] (-0.9,-5.8) rectangle (8.4,-8.3);
+\draw[msg] (0,-0.8) -- node[above]{load PR A} (2.6,-0.8);
+\draw[msg] (2.6,-1.25) -- node[above,pos=.75]{GET pull, user} (7.8,-1.25);
+\draw[ret] (7.8,-1.7) -- node[above,pos=.75]{PR, author data} (2.6,-1.7);
+\draw[ret] (2.6,-2.15) -- node[above]{overview} (0,-2.15);
+\draw[msg] (0,-2.75) -- node[above]{evaluate} (2.6,-2.75);
+\draw[msg] (2.6,-3.05) -- ++(0.35,0) -- ++(0,-0.3) -- ++(-0.35,0);
+\node[anchor=west,font=\footnotesize] at (3.0,-3.20) {$id_A \leftarrow \mathit{id}+1$};
+\draw[msg] (2.6,-3.85) -- node[above]{POST /predict ($id_A$)} (5.2,-3.85);
+\draw[msg] (0,-4.35) -- node[above]{load PR B} (2.6,-4.35);
+\draw[ret] (5.2,-4.85) -- node[above]{class, $P$, version} (2.6,-4.85);
+\draw[msg] (2.6,-5.15) -- ++(0.35,0) -- ++(0,-0.3) -- ++(-0.35,0);
+\node[anchor=west,font=\footnotesize] at (3.0,-5.30) {validate response};
+\draw[frag] (-0.9,-5.8) rectangle (8.9,-8.3);
 \node[ftag] at (-0.9,-5.8) {alt};
 \node[font=\footnotesize,anchor=west] at (-0.35,-6.05) {[$id_A$ is current]};
-\draw[ret,-{Circle[length=1.4mm]}] (2.5,-6.6) -- node[below]{result + history} (0.4,-6.6);
-\draw[frag,dashed] (-0.9,-7.0) -- (8.4,-7.0);
+\draw[ret] (2.6,-6.6) -- node[below]{result} (0,-6.6);
+\draw[frag,dashed] (-0.9,-7.0) -- (8.9,-7.0);
 \node[font=\footnotesize,anchor=west] at (-0.35,-7.25) {[PR B loaded meanwhile]};
-\draw[msg] (2.5,-7.65) -- ++(0.35,0) -- ++(0,-0.3) -- ++(-0.35,0);
-\node[anchor=west,font=\footnotesize] at (2.9,-7.80) {discard response};
+\draw[msg] (2.6,-7.65) -- ++(0.35,0) -- ++(0,-0.3) -- ++(-0.35,0);
+\node[anchor=west,font=\footnotesize] at (3.0,-7.80) {discard response};
 \end{tikzpicture}}
-\caption{UML sequence diagram of the central runtime scenario. User interactions enter as found messages (filled circles) at the frontend. Each evaluation receives a new request identifier; the \textsf{alt} fragment shows that a response arriving after another PR was loaded is discarded instead of overwriting the current view.}
+\caption{UML sequence diagram of the central runtime scenario. Each evaluation receives a new request identifier; the \textsf{alt} fragment shows that a response arriving after another PR was loaded is discarded instead of overwriting the current view.}
 \label{fig:sequence}
 \end{figure}
 
