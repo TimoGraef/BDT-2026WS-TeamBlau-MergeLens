@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     import polars as pl
@@ -19,10 +20,12 @@ except ImportError as error:  # The core backend job installs no torch.
     raise unittest.SkipTest(f"Model runtime not installed: {error}")
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "pr-classifier")]
+sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "pr-classifier"),
+                str(HERE.parents[1] / "preprocessing")]
 
 import train  # noqa: E402
 from model_serving import ModelServer, tokenize_pair  # noqa: E402
+from tokenization import TokenizationConfig, tokenize_pair as preprocessing_tokenize_pair  # noqa: E402
 
 VOCAB = {"[PAD]": 0, "[CLS]": 1, "[SEP]": 2, "fix": 3, "bug": 4, "add": 5, "docs": 6, "[UNK]": 7}
 FEATURES = {
@@ -84,9 +87,10 @@ class ModelServingTests(unittest.TestCase):
 
     def test_tokenization_mirrors_training_layout(self):
         server = ModelServer(self.models)
-        record = tokenize_pair("fix bug", "docs", server.tokenizer, server.max_length)
+        self.assertIs(tokenize_pair, preprocessing_tokenize_pair)
+        record = tokenize_pair("fix bug", "docs", server.tokenizer, server.tokenization_config)
         self.assertEqual(record["input_ids"], [1, 3, 4, 2, 6, 2])
-        long = tokenize_pair("fix " * 10, "docs " * 100, server.tokenizer, 16)
+        long = tokenize_pair("fix " * 10, "docs " * 100, server.tokenizer, TokenizationConfig(max_length=16))
         self.assertEqual(len(long["input_ids"]), 16)
         self.assertEqual(long["input_ids"][:11], [1] + [3] * 10)  # Title survives truncation.
 
@@ -114,10 +118,53 @@ class ModelServingTests(unittest.TestCase):
     def test_matches_offline_predictor(self):
         from pr_classifier import Predictor
         server = ModelServer(self.models)
-        record = tokenize_pair("add docs", "", server.tokenizer, server.max_length)
+        record = tokenize_pair("add docs", "", server.tokenizer, server.tokenization_config)
         offline = Predictor(self.models / "phase1").predict([record])[0]["probabilities"][1]
-        served, _ = server.predict("add docs", "", {})
+        served, _, _ = server.predict("add docs", "", {})
         self.assertAlmostEqual(served, offline, places=6)
+
+    def test_normalizes_text_before_tokenization_and_language_detection(self):
+        client = self.client(self.models)
+        with patch("model_serving.tokenize_pair", wraps=tokenize_pair) as tokenize, \
+                patch("model_serving.detect_pr_language", return_value="insufficient_text") as detect:
+            response = client.post("/predict", json={"title": "fix<!-- template -->bug",
+                                                     "description": "docs\r\n\r\n\r\n"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(tokenize.call_args.args[:2], ("fix bug", "docs"))
+        self.assertTrue(tokenize.call_args.kwargs["drop_literal_padding"])
+        detect.assert_called_once_with("fix bug", "docs")
+
+    def test_prediction_with_literal_padding_token(self):
+        client = self.client(self.models)
+        original = client.post("/predict", json={"title": "fix bug", "description": "docs"})
+        padded = client.post("/predict", json={"title": "fix [PAD] bug", "description": "docs [PAD]"})
+        self.assertEqual(padded.status_code, 200)
+        self.assertEqual(padded.json()["merge_probability"], original.json()["merge_probability"])
+
+    def test_non_english_prediction_returns_warning(self):
+        client = self.client(self.models)
+        text = {"title": "Fehler bei der Anmeldung beheben",
+                "description": "Diese Änderung behebt einen Fehler, der die Anmeldung der Benutzer verhindert."}
+        for metadata, phase in (({}, "phase1"), (FEATURES, "phase2")):
+            with self.subTest(phase=phase):
+                response = client.post("/predict", json={**text, **metadata})
+                self.assertEqual(response.status_code, 200)
+                result = response.json()
+                self.assertTrue(result["model_version"].startswith(f"modernbert-{phase}-"))
+                self.assertTrue(0 <= result["merge_probability"] <= 1)
+                self.assertEqual(result["warning"], {
+                    "code": "non_english",
+                    "message": "The model was fine-tuned on predominantly English pull requests. "
+                               "The detected language differs from the training data, which may affect prediction reliability.",
+                })
+
+    def test_other_language_results_do_not_warn(self):
+        client = self.client(self.models)
+        for language in ("english", "uncertain", "insufficient_text"):
+            with self.subTest(language=language), patch("model_serving.detect_pr_language", return_value=language):
+                response = client.post("/predict", json={"title": "fix bug", "description": "docs"})
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.json()["warning"])
 
     def test_phase1_only_and_invalid_directory(self):
         import shutil

@@ -10,24 +10,12 @@ import torch
 from transformers import AutoTokenizer
 
 from classifier_data import METADATA_FIELDS, collate_examples, file_sha256, prepare_example
+from language_detection import detect_pr_language
 from pr_classifier import forward_logits, load_model, read_run
+from text_cleaning import clean_text
+from tokenization import TokenizationConfig, tokenize_pair
 
-MAX_TOKENS = 1024  # Same budget as the preprocessing tokenization step.
 MERGED = 1  # Label index of the positive class in the training data.
-
-
-def tokenize_pair(title, description, tokenizer, max_length):
-    """Mirror preprocessing: [CLS] title [SEP] description [SEP], title kept first."""
-    cls, sep, pad = tokenizer.cls_token_id, tokenizer.sep_token_id, tokenizer.pad_token_id
-    budget = max_length - 3
-    title_ids = tokenizer.encode(title, add_special_tokens=False, truncation=False)[:budget]
-    description_ids = tokenizer.encode(description, add_special_tokens=False, truncation=False)
-    description_ids = description_ids[:budget - len(title_ids)]
-    # A literal padding token would be masked as padding; drop it instead of failing the request.
-    title_ids = [token for token in title_ids if token != pad]
-    description_ids = [token for token in description_ids if token != pad]
-    input_ids = [cls, *title_ids, sep, *description_ids, sep]
-    return {"input_ids": input_ids, "attention_mask": [1] * len(input_ids)}
 
 
 class ModelServer:
@@ -61,7 +49,9 @@ class ModelServer:
         else:
             raise ValueError(f"No phase1/ or phase2/ checkpoint found in {model_dir}")
         self.config = self.text_model.config
-        self.max_length = min(MAX_TOKENS, self.config.max_position_embeddings)
+        self.tokenization_config = TokenizationConfig(
+            max_length=min(TokenizationConfig().max_length, self.config.max_position_embeddings)
+        )
 
     def version(self, phase):
         return f"modernbert-{phase}-{self.dataset_sha256[:8]}"
@@ -72,7 +62,10 @@ class ModelServer:
 
     @torch.inference_mode()
     def predict(self, title, description, metadata):
-        record = tokenize_pair(title, description, self.tokenizer, self.max_length)
+        title, description = clean_text(title), clean_text(description)
+        language = detect_pr_language(title, description)
+        record = tokenize_pair(title, description, self.tokenizer, self.tokenization_config,
+                               drop_literal_padding=True)
         use_fusion = self.fusion is not None and all(metadata.get(field) is not None for field in METADATA_FIELDS)
         if use_fusion:
             record.update(metadata)
@@ -84,4 +77,4 @@ class ModelServer:
         inputs, _ = collate_examples([example], pad_token_id=self.config.pad_token_id)
         logits = forward_logits(model, {key: value.to(self.device) for key, value in inputs.items()})
         probability = float(logits.softmax(dim=-1)[0, MERGED].cpu())
-        return probability, self.version(phase)
+        return probability, self.version(phase), language
