@@ -1,13 +1,69 @@
 services:
+
+  pr-classifier:
+    profiles: [training]
+    build:
+      context: ./backend/pr-classifier
+      args:
+        TORCH_INDEX_URL: ${MERGELENS_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    environment:
+      HF_HOME: /model-cache
+    volumes:
+      - ./backend/pr-classifier/input:/app/input:ro
+      - ./backend/pr-classifier/output:/app/output
+      - classifier-model-cache:/model-cache
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_INFERENCE_API_URL: ${VITE_INFERENCE_API_URL:-http://localhost:8000}
+        VITE_INFERENCE_MODE: ${VITE_INFERENCE_MODE:-live}
+        VITE_GITHUB_API_URL: ${VITE_GITHUB_API_URL:-https://api.github.com}
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    restart: unless-stopped
+
   inference:
     build:
-      context: ./backend/inference
+      context: ./backend
+      dockerfile: inference/Dockerfile
+      args:
+        TORCH_INDEX_URL: ${MERGELENS_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
     ports:
       - "127.0.0.1:${INFERENCE_PORT:-8000}:8000"
     environment:
       INFERENCE_CORS_ORIGINS: ${INFERENCE_CORS_ORIGINS-http://localhost:3000,http://localhost:5173}
+      # Set to /models for real checkpoints; left empty in the contract-only Compose smoke test.
+      MERGELENS_MODEL_DIR: ${MERGELENS_MODEL_DIR:-}
+    volumes:
+      - ${MERGELENS_MODELS_PATH:-./backend/inference/models}:/models:ro
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 24
+      start_period: 60s
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: mergelens
+      POSTGRES_USER: mergelens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mergelens -d mergelens"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  classifier-model-cache:
