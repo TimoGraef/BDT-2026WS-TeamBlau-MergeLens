@@ -98,10 +98,10 @@ flowchart LR
     frontend -->|default local evaluation| demo
     demo -->|class, P merged, mode and latency| frontend
     frontend -.->|live mode: POST /predict<br/>title + description| inference
-    inference -->|without checkpoint| random
+    inference -->|explicit dummy mode| random
     random -->|random class and score| inference
     inference --> frontend
-    inference -->|configured checkpoint| bridge
+    inference -->|default checkpoint path| bridge
     bridge -->|class and score, optional warning| inference
 
     gharchive -->|historical event stream| collection
@@ -146,8 +146,10 @@ The frontend retrieves nullable public contributor metadata and can include it i
 For the separate `FR-ML-05` experiment, the FastAPI request model accepts seven optional contributor fields. Live inference uses Phase 2 when its checkpoint and all seven fields are available, and Phase 1 otherwise. The supported runtime modes are:
 
 - default `VITE_INFERENCE_MODE=mock`: deterministic `local-demo-heuristic-v0 (placeholder)` in the browser;
-- live mode with a configured checkpoint: trained HTTP inference;
-- live mode without a configured checkpoint: `dummy-random-v1`.
+- live mode with Docker Compose: trained HTTP inference from `/models` by default;
+- live mode with an explicitly empty `MERGELENS_MODEL_DIR`: `dummy-random-v1`.
+
+When a model directory is configured, missing or invalid checkpoints cause startup to fail.
 
 Normal prediction never trains a model.
 
@@ -203,7 +205,7 @@ flowchart LR
     inferenceClient -.->|live health probe| health
     inferenceClient -.->|live HTTP POST| contract
     contract --> endpoint
-    endpoint -->|without checkpoint| randomPredictor
+    endpoint -->|explicit dummy mode| randomPredictor
     randomPredictor --> response
     response --> inferenceClient
     inferenceClient --> app

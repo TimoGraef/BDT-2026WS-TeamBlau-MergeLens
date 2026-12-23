@@ -120,10 +120,16 @@ jobs:
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-test-only
+      MERGELENS_MODEL_DIR: ""
       VITE_INFERENCE_MODE: live
       VITE_INFERENCE_API_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@v5
+      - name: Verify model selection configuration
+        working-directory: sys-src
+        run: |
+          env -u MERGELENS_MODEL_DIR docker compose config --format json | python -c 'import json, sys; assert json.load(sys.stdin)["services"]["inference"]["environment"]["MERGELENS_MODEL_DIR"] == "/models"'
+          docker compose config --format json | python -c 'import json, sys; assert json.load(sys.stdin)["services"]["inference"]["environment"]["MERGELENS_MODEL_DIR"] == ""'
       - name: Build and start the application surfaces
         working-directory: sys-src
         run: docker compose up -d --build postgres inference frontend
@@ -145,7 +151,7 @@ jobs:
           payload = json.loads(Path('/tmp/prediction.json').read_text())
           assert payload['predicted_class'] in {'merged', 'closed_without_merge'}
           assert 0 <= payload['merge_probability'] <= 1
-          assert payload['model_version']
+          assert payload['model_version'] == 'dummy-random-v1'
           PY
       - name: Show container logs on failure
         if: failure()

@@ -42,12 +42,12 @@ Set the following in a local `sys-src/.env` file, using your configured local
 database password. Compose requires `POSTGRES_PASSWORD` even when starting only inference.
 
 ```dotenv
-MERGELENS_MODEL_DIR=/models
 POSTGRES_PASSWORD=your-local-password
 ```
 
-Alternatively, set `MERGELENS_MODELS_PATH` to an absolute path to the selected
-model run to mount its checkpoints directly. Keep `MERGELENS_MODEL_DIR=/models`.
+Compose loads the trained checkpoints at `/models` by default. Alternatively,
+set `MERGELENS_MODELS_PATH` to an absolute path to the selected model run to mount
+its checkpoints directly. Missing or invalid checkpoints cause startup to fail.
 
 From the MergeLens repository root, run:
 
@@ -113,4 +113,5 @@ The script defaults to `http://127.0.0.1:8000`. Set `INFERENCE_TEST_URL` for ano
 URL or to enable the HTTP tests when using `unittest discover -s test` from the
 inference module directory.
 
-Restore `MERGELENS_MODEL_DIR=/models` and restart the service for trained inference.
+Remove the empty `MERGELENS_MODEL_DIR` setting or set it to `/models`, then restart
+the service for trained inference.

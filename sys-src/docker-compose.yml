@@ -35,8 +35,8 @@ services:
       - "127.0.0.1:${INFERENCE_PORT:-8000}:8000"
     environment:
       INFERENCE_CORS_ORIGINS: ${INFERENCE_CORS_ORIGINS-http://localhost:3000,http://localhost:5173}
-      # Set to /models for real checkpoints; left empty in the contract-only Compose smoke test.
-      MERGELENS_MODEL_DIR: ${MERGELENS_MODEL_DIR:-}
+      # Use trained checkpoints by default; explicitly set an empty value for the dummy.
+      MERGELENS_MODEL_DIR: ${MERGELENS_MODEL_DIR-/models}
     volumes:
       - ${MERGELENS_MODELS_PATH:-./backend/inference/models}:/models:ro
     healthcheck:

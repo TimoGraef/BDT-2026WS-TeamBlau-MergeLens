@@ -9,6 +9,6 @@ models/
   phase2/   run.json, text/, tokenizer/, fusion.safetensors
 ```
 
-Docker Compose mounts this directory read-only at `/models`. Set
-`MERGELENS_MODEL_DIR=/models` to load the checkpoints. For download and startup
+Docker Compose mounts this directory read-only at `/models` and loads the
+checkpoints by default. For download and startup
 instructions, see the [Inference User Guide](../../../../sys-doc/backend/inference/user-guide.md).
