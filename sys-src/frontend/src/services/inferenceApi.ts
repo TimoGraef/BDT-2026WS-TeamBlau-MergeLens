@@ -174,6 +174,7 @@ export async function evaluatePullRequest(
 ): Promise<InferenceResult> {
   const mode = options?.mode ?? DEFAULT_INFERENCE_MODE;
   const payload: InferenceRequest = {
+    ...request,
     title: request.title.trim(),
     description: request.description.trim(),
   };

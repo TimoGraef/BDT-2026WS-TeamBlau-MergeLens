@@ -70,6 +70,46 @@ describe('inferenceApi', () => {
     });
   });
 
+  it('forwards optional Phase 2 contributor metadata without changing baseline fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          predicted_class: 'closed_without_merge',
+          merge_probability: 0.3,
+          model_version: 'phase-2-placeholder',
+          latency_ms: 4,
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await evaluatePullRequest(
+      {
+        title: '  feat: metadata input  ',
+        description: '  Optional profile signals.  ',
+        user_followers: 42,
+        user_public_repos: 7,
+        user_has_bio: true,
+        account_age_days: 900,
+      },
+      { mode: 'live', apiBaseUrl: 'http://inference:8000/', fetchImpl: fetchMock },
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://inference:8000/predict',
+      expect.objectContaining({
+        body: JSON.stringify({
+          title: 'feat: metadata input',
+          description: 'Optional profile signals.',
+          user_followers: 42,
+          user_public_repos: 7,
+          user_has_bio: true,
+          account_age_days: 900,
+        }),
+      }),
+    );
+  });
+
   it('handles live API errors and invalid probability responses', async () => {
     const unreachableFetch = vi.fn().mockRejectedValue(new TypeError('connection refused'));
     await expect(
