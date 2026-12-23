@@ -85,4 +85,3 @@ class ModelServer:
         logits = forward_logits(model, {key: value.to(self.device) for key, value in inputs.items()})
         probability = float(logits.softmax(dim=-1)[0, MERGED].cpu())
         return probability, self.version(phase)
-

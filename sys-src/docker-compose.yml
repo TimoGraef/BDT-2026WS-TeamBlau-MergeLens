@@ -35,8 +35,8 @@ services:
       - "127.0.0.1:${INFERENCE_PORT:-8000}:8000"
     environment:
       INFERENCE_CORS_ORIGINS: ${INFERENCE_CORS_ORIGINS-http://localhost:3000,http://localhost:5173}
-      # Directory with phase1/ and/or phase2/ checkpoints from train.py; empty = placeholder mode.
-      MERGELENS_MODEL_DIR: ${MERGELENS_MODEL_DIR-/models}
+      # Set to /models for real checkpoints; left empty in the contract-only Compose smoke test.
+      MERGELENS_MODEL_DIR: ${MERGELENS_MODEL_DIR:-}
     volumes:
       - ${MERGELENS_MODELS_PATH:-./backend/inference/models}:/models:ro
     healthcheck:
