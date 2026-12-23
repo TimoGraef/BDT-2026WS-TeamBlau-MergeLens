@@ -89,8 +89,9 @@ the prediction and includes the following warning object.
 }
 ```
 
-Trained inference reuses the text normalization and language detection functions
-from offline preprocessing. Language detection does not filter prediction requests.
+Trained inference reuses the text normalization, language detection and tokenization
+functions from preprocessing, with the tokenizer saved in the checkpoint.
+Language detection does not filter prediction requests.
 English, uncertain and insufficient-text inputs receive no warning.
 
 Optional author fields are `user_followers`, `user_following`, `user_public_repos`,

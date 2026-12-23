@@ -23,8 +23,8 @@ def load_tokenizer():
     return AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
 
 
-def tokenize_pair(title, description, tokenizer, config=TokenizationConfig()):
-    """Preserve the title first and truncate content from the right."""
+def tokenize_pair(title, description, tokenizer, config=TokenizationConfig(), *, drop_literal_padding=False):
+    """Preserve the title first and truncate content from the right. Live inference may drop literal PAD tokens."""
     if not isinstance(title, str) or not isinstance(description, str):
         raise ValueError('title and description must be strings')
 
@@ -38,7 +38,10 @@ def tokenize_pair(title, description, tokenizer, config=TokenizationConfig()):
     title_ids = title_ids[:budget]
     description_ids = description_ids[:budget - len(title_ids)]
     if pad in title_ids or pad in description_ids:
-        raise ValueError('Text contains a literal padding token; unmasked PAD is not supported')
+        if not drop_literal_padding:
+            raise ValueError('Text contains a literal padding token; unmasked PAD is not supported')
+        title_ids = [token for token in title_ids if token != pad]
+        description_ids = [token for token in description_ids if token != pad]
 
     input_ids = [cls, *title_ids, sep, *description_ids, sep]
     return {'input_ids': input_ids, 'attention_mask': [1] * len(input_ids)}

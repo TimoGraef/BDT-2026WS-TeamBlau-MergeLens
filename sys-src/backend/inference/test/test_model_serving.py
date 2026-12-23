@@ -25,6 +25,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "pr-classifier"),
 
 import train  # noqa: E402
 from model_serving import ModelServer, tokenize_pair  # noqa: E402
+from tokenization import TokenizationConfig, tokenize_pair as preprocessing_tokenize_pair  # noqa: E402
 
 VOCAB = {"[PAD]": 0, "[CLS]": 1, "[SEP]": 2, "fix": 3, "bug": 4, "add": 5, "docs": 6, "[UNK]": 7}
 FEATURES = {
@@ -86,9 +87,10 @@ class ModelServingTests(unittest.TestCase):
 
     def test_tokenization_mirrors_training_layout(self):
         server = ModelServer(self.models)
-        record = tokenize_pair("fix bug", "docs", server.tokenizer, server.max_length)
+        self.assertIs(tokenize_pair, preprocessing_tokenize_pair)
+        record = tokenize_pair("fix bug", "docs", server.tokenizer, server.tokenization_config)
         self.assertEqual(record["input_ids"], [1, 3, 4, 2, 6, 2])
-        long = tokenize_pair("fix " * 10, "docs " * 100, server.tokenizer, 16)
+        long = tokenize_pair("fix " * 10, "docs " * 100, server.tokenizer, TokenizationConfig(max_length=16))
         self.assertEqual(len(long["input_ids"]), 16)
         self.assertEqual(long["input_ids"][:11], [1] + [3] * 10)  # Title survives truncation.
 
@@ -116,7 +118,7 @@ class ModelServingTests(unittest.TestCase):
     def test_matches_offline_predictor(self):
         from pr_classifier import Predictor
         server = ModelServer(self.models)
-        record = tokenize_pair("add docs", "", server.tokenizer, server.max_length)
+        record = tokenize_pair("add docs", "", server.tokenizer, server.tokenization_config)
         offline = Predictor(self.models / "phase1").predict([record])[0]["probabilities"][1]
         served, _, _ = server.predict("add docs", "", {})
         self.assertAlmostEqual(served, offline, places=6)
@@ -129,7 +131,15 @@ class ModelServingTests(unittest.TestCase):
                                                      "description": "docs\r\n\r\n\r\n"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(tokenize.call_args.args[:2], ("fix bug", "docs"))
+        self.assertTrue(tokenize.call_args.kwargs["drop_literal_padding"])
         detect.assert_called_once_with("fix bug", "docs")
+
+    def test_prediction_with_literal_padding_token(self):
+        client = self.client(self.models)
+        original = client.post("/predict", json={"title": "fix bug", "description": "docs"})
+        padded = client.post("/predict", json={"title": "fix [PAD] bug", "description": "docs [PAD]"})
+        self.assertEqual(padded.status_code, 200)
+        self.assertEqual(padded.json()["merge_probability"], original.json()["merge_probability"])
 
     def test_non_english_prediction_returns_warning(self):
         client = self.client(self.models)

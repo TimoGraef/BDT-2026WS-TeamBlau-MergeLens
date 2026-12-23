@@ -87,7 +87,7 @@ flowchart LR
         persistence["File persistence [INTEGRATED offline]<br/>Parquet · CSV · JSON checkpoints/reports"]
         database["PostgreSQL persistence [INTEGRATED offline]<br/>raw and preprocessed pull-request records"]
         preprocessing["Preprocessing [IMPLEMENTED-STANDALONE]<br/>cleaning · language · duplicates · balanced split"]
-        tokenBridge["Text-to-tokenized dataset adapter [PLANNED/GAP]<br/>ModernBERT tokenizer contract"]
+        tokenBridge["Text-to-tokenized dataset adapter [IMPLEMENTED-STANDALONE]<br/>ModernBERT tokenizer contract"]
         training["ModernBERT classifier [IMPLEMENTED-STANDALONE]<br/>Phase 1 text · Phase 2 metadata fusion"]
         artifact["Classifier checkpoints [IMPLEMENTED-STANDALONE]<br/>weights · tokenizer · run.json · metrics"]
     end
@@ -125,12 +125,11 @@ flowchart LR
 
     class user,github,gharchive external
     class frontend,persistence,database,inference,bridge integrated
-    class collection,preprocessing,training,artifact standalone
+    class collection,preprocessing,tokenBridge,training,artifact standalone
     class demo,random placeholder
-    class tokenBridge gap
 ```
 
-Preprocessing emits cleaned text and partitions. The offline adapter for classifier token columns remains a gap. HTTP inference can load configured checkpoints from local artifact storage. PostgreSQL is integrated as an optional offline persistence path with schema validation, transactional imports and verification.
+Preprocessing emits cleaned text and partitions. The tokenization CLI adds classifier token columns to the prepared Parquet snapshot. HTTP inference can load configured checkpoints from local artifact storage. PostgreSQL is integrated as an optional offline persistence path with schema validation, transactional imports and verification.
 
 ### 4.1 Current contract boundary
 
@@ -155,7 +154,7 @@ Normal prediction never trains a model.
 
 ### 4.2 Offline integration boundary
 
-Data collection and enrichment persist local CSV, Parquet and JSON outputs. Preprocessing reads an enriched Parquet snapshot and writes a 12-column model-independent Parquet dataset plus JSON statistics. The classifier instead requires `input_ids` and `attention_mask` representing `[CLS] title [SEP] description [SEP]`. The tokenizer adapter that adds those columns is not implemented in the preprocessing path.
+Data collection and enrichment persist local CSV, Parquet and JSON outputs. Preprocessing reads an enriched Parquet snapshot and writes a 12-column model-independent Parquet dataset plus JSON statistics. The `run_tokenization.py` adapter appends `input_ids` and `attention_mask` representing `[CLS] title [SEP] description [SEP]` for classifier training.
 
 Preprocessing preserves metadata nulls. The offline Phase 2 experiment skips
 rows with a null in any of its seven author fields before fitting its scaler or
@@ -302,7 +301,7 @@ flowchart TB
 | Compose definitions | `sys-src/docker-compose.yml` | `INTEGRATED` for frontend/inference/PostgreSQL; standalone training profile |
 | File persistence | module output directories and configured paths | `INTEGRATED` offline files |
 | PostgreSQL persistence, import and verification | `sys-src/database/` | `INTEGRATED` offline persistence with automated tests |
-| Preprocessing text-to-token bridge | no implementation | `PLANNED/GAP` |
+| Preprocessing text-to-token bridge | `sys-src/backend/preprocessing/tokenization.py`, `run_tokenization.py` | `IMPLEMENTED-STANDALONE`; pair tokenization reused by inference |
 | Trained classifier HTTP adapter | `sys-src/backend/inference/model_serving.py` | `INTEGRATED`; production artifact E2E verification pending |
 | Backend CI workflow | `.github/workflows/backend-ci.yml` | `INTEGRATED`; isolated core, classifier and Compose-contract jobs |
 
@@ -354,8 +353,8 @@ and a human-readable `message`. The trained inference service returns
 The HTTP response remains successful and includes the normal prediction. The
 frontend warning presentation is pending.
 
-`model_serving.py` reuses `clean_text()` and `detect_pr_language()` from
-`backend/preprocessing/` before tokenizing a request with the saved tokenizer.
+`model_serving.py` reuses `clean_text()`, `detect_pr_language()` and
+`tokenize_pair()` from `backend/preprocessing/` and uses the saved checkpoint tokenizer.
 The language classification is used for the warning and never filters the request.
 The inference Dockerfile copies these shared modules and installs the language
 detector dependencies. Checkpoints enter at runtime through the read-only model volume.
@@ -376,7 +375,7 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
 1. Acquisition associates historical events, writes local snapshots and records collection metrics.
 2. Optional API enrichment refreshes labels/profile fields and records resumable local checkpoints.
 3. Preprocessing transforms model-independent records, preserves nullable metadata, identifies duplicates and creates group-aware balanced partitions.
-4. To satisfy `FR-PREP-06` with the current classifier, the missing adapter would transform cleaned title/description into the classifier's prepared-data contract.
+4. The tokenization adapter transforms cleaned title and description into the classifier's prepared-data contract (`FR-PREP-06`). Inference reuses the same pair tokenization function with the checkpoint tokenizer.
 5. Training consumes tokenized prepared partitions and writes self-contained Phase 1 or Phase 2 checkpoints.
 6. The inference adapter loads a configured checkpoint and applies shared text normalization, language detection and checkpoint tokenization to raw HTTP requests (`FR-UI-09`, `FR-UI-10`).
 7. Both phases select the checkpoint with the highest validation accuracy.
@@ -410,7 +409,8 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | `FR-DATA-01`–`FR-DATA-05` | Historical collection, enrichment and local persistence | `backend/data-collection/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-PREP-01`–`FR-PREP-05` | Cleaning, language filtering, metadata preparation, duplicates and split output | `backend/preprocessing/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-DATA-05`, `FR-PREP-05`, `NFR-REP-02` | File persistence plus PostgreSQL import/repository/verification path | `backend/data-collection/`, `backend/preprocessing/`, `database/` and tests | `INTEGRATED` offline persistence; one complete acquisition-to-model run remains to be demonstrated |
-| `FR-ML-01`–`FR-ML-04` | ModernBERT Phase 1, evaluation, checkpoint and offline Predictor | `backend/pr-classifier/` and its tests | `IMPLEMENTED-STANDALONE`; token bridge absent |
+| `FR-PREP-06` | Shared per-PR tokenization and offline dataset export | `backend/preprocessing/tokenization.py`, `backend/inference/model_serving.py` and their tests | Implemented; deployed equivalence verification pending |
+| `FR-ML-01`–`FR-ML-04` | ModernBERT Phase 1, evaluation, checkpoint and offline Predictor | `backend/pr-classifier/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-ML-05` | Phase 2 fusion implementation and comparison command | classifier code/tests | `IMPLEMENTED-STANDALONE`; scientific suitability/evidence open |
 | `FR-UI-01`, `FR-UI-02` | GitHub adapter and frontend state | `githubApi.ts`, frontend tests | `INTEGRATED` |
 | `FR-UI-03`, `FR-UI-05`–`FR-UI-08` | Evaluation client, panels, mode/provenance, exact payload inspection, optional Phase 2 metadata and errors | frontend services/components/tests | `INTEGRATED` with placeholder predictors |

@@ -92,6 +92,14 @@ class PairTests(unittest.TestCase):
             with self.subTest(title=title, description=description), self.assertRaises(ValueError):
                 tokenize_pair(title, description, self.tokenizer, TokenizationConfig())
 
+    def test_literal_padding_is_rejected_by_default_but_can_be_dropped(self):
+        with self.assertRaises(ValueError):
+            tokenize_pair('fix [PAD] parser', 'handle [PAD] input', self.tokenizer)
+        result = tokenize_pair('fix [PAD] parser', 'handle [PAD] input', self.tokenizer,
+                               drop_literal_padding=True)
+        self.assertEqual(result['input_ids'], [1, 4, 5, 2, 7, 8, 2])
+        self.assertEqual(result['attention_mask'], [1] * 7)
+
 
 class DatasetTests(unittest.TestCase):
     def setUp(self):

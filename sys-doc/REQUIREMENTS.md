@@ -199,7 +199,7 @@ Detailed technologies, components, interfaces and implementation evidence belong
 |---|---|---|
 | `FR-DATA-01`–`FR-DATA-05` | Substantially satisfied; collected records can be persisted as files and imported into PostgreSQL | Automatic continuity from acquisition into every later stage is not yet demonstrated as one reproducible run. |
 | `FR-PREP-01`–`FR-PREP-05`, `AC-06` | Substantially satisfied; preprocessing supports file-based and PostgreSQL-backed execution | Final scientific policies identified in Section 10 remain open. |
-| `FR-PREP-06` | Partially satisfied | One consistent representation path is not yet demonstrated from prepared records through interactive prediction. |
+| `FR-PREP-06` | Shared representation implemented | Consistency between prepared records and interactive predictions still requires end-to-end verification with trained artifacts. |
 | `FR-ML-01`–`FR-ML-04` | Substantially satisfied for standalone training, evaluation and prediction | End-to-end use by the interactive path is not established. |
 | `FR-ML-05` | Experimental implementation counts exclusions for missing author data and compares both models on the same eligible test PRs | Scientific suitability and comparative evidence remain open. |
 | `FR-UI-01`–`FR-UI-08` | Substantially satisfied, including placeholder-backed evaluation, exact payload inspection and optional Phase 2 metadata input | Placeholder behavior is not trained-model evidence. |

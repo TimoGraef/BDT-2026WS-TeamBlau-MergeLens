@@ -46,7 +46,15 @@ python -m unittest discover -s tests -v
 
 ## Classifier Integration
 
-Add model-specific token IDs and attention masks before passing the Parquet snapshot to the [PR classifier](../pr-classifier/user-guide.md).
+From the preprocessing directory, add model-specific token IDs and attention
+masks to a prepared Parquet snapshot for the [PR classifier](../pr-classifier/user-guide.md):
+
+```sh
+python run_tokenization.py --input "output/preprocessed_<timestamp>.parquet" --output-dir output
+```
+
+The command saves the tokenized dataset and statistics. The default sequence
+length is 1024 tokens. Inference uses the same pair-tokenization function.
 
 Phase 1 uses only title and description as predictive inputs. Phase 2 uses PRs
 with complete author metadata and reports how many rows it skipped.
