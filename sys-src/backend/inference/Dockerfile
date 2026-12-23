@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir --index-url "$TORCH_INDEX_URL" "$(sed -n '/^torch
     && pip install --no-cache-dir -r requirements.txt -r requirements-model.txt
 
 COPY pr-classifier/pr_classifier.py pr-classifier/classifier_data.py ./
+COPY preprocessing/text_cleaning.py preprocessing/language_detection.py ./
 COPY inference/main.py inference/model_serving.py ./
 
 ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1

@@ -13,6 +13,10 @@ MODEL_VERSION = PLACEHOLDER_VERSION  # Kept for backwards compatibility of impor
 DEFAULT_ORIGINS = "http://localhost:3000,http://localhost:5173"
 ProfileCount = Annotated[int, Field(ge=0, le=2**63 - 1)]
 AccountAgeDays = Annotated[int, Field(ge=0, le=2**31 - 1)]
+NON_ENGLISH_WARNING = (
+    "The model was fine-tuned on predominantly English pull requests. "
+    "The detected language differs from the training data, which may affect prediction reliability."
+)
 
 
 def load_server():
@@ -64,11 +68,17 @@ class PredictionRequest(BaseModel):
     account_age_days: AccountAgeDays | None = None  # PR and Users APIs: created_at delta --> Account age in days at PR opening
 
 
+class PredictionWarning(BaseModel):
+    code: Literal["non_english"]
+    message: str
+
+
 class PredictionResponse(BaseModel):
     predicted_class: Literal["merged", "closed_without_merge"]  # Inference: score threshold
     merge_probability: Annotated[float, Field(ge=0, le=1)]  # Inference: P(merged) from the served model
     model_version: str  # Inference: service model identifier
     latency_ms: Annotated[float, Field(ge=0)]  # Inference: elapsed prediction time
+    warning: PredictionWarning | None = None
 
 
 @app.get("/health")
@@ -83,14 +93,18 @@ def health() -> dict:
 def predict(request: PredictionRequest) -> PredictionResponse:
     started = perf_counter()
     server = app.state.server
+    warning = None
     if server is None:
         probability, version = random(), PLACEHOLDER_VERSION
     else:
         metadata = request.model_dump(exclude={"title", "description"})
-        probability, version = server.predict(request.title, request.description, metadata)
+        probability, version, language = server.predict(request.title, request.description, metadata)
+        if language == "non_english":
+            warning = PredictionWarning(code="non_english", message=NON_ENGLISH_WARNING)
     return PredictionResponse(
         predicted_class="merged" if probability >= 0.5 else "closed_without_merge",
         merge_probability=probability,
         model_version=version,
         latency_ms=(perf_counter() - started) * 1000,
+        warning=warning,
     )

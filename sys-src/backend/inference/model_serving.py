@@ -10,7 +10,9 @@ import torch
 from transformers import AutoTokenizer
 
 from classifier_data import METADATA_FIELDS, collate_examples, file_sha256, prepare_example
+from language_detection import detect_pr_language
 from pr_classifier import forward_logits, load_model, read_run
+from text_cleaning import clean_text
 
 MAX_TOKENS = 1024  # Same budget as the preprocessing tokenization step.
 MERGED = 1  # Label index of the positive class in the training data.
@@ -72,6 +74,8 @@ class ModelServer:
 
     @torch.inference_mode()
     def predict(self, title, description, metadata):
+        title, description = clean_text(title), clean_text(description)
+        language = detect_pr_language(title, description)
         record = tokenize_pair(title, description, self.tokenizer, self.max_length)
         use_fusion = self.fusion is not None and all(metadata.get(field) is not None for field in METADATA_FIELDS)
         if use_fusion:
@@ -84,4 +88,4 @@ class ModelServer:
         inputs, _ = collate_examples([example], pad_token_id=self.config.pad_token_id)
         logits = forward_logits(model, {key: value.to(self.device) for key, value in inputs.items()})
         probability = float(logits.softmax(dim=-1)[0, MERGED].cpu())
-        return probability, self.version(phase)
+        return probability, self.version(phase), language

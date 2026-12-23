@@ -39,7 +39,7 @@ Diagram colors:
 - Purple: `PLANNED/GAP`
 - Grey: `EXTERNAL`
 
-A status applies to the named boundary, not automatically to every feature inside it. In particular, the browser-to-HTTP path is integrated, but its HTTP predictor remains a random placeholder; the trained ModernBERT classifier is implemented standalone, but is not connected to HTTP inference.
+A status applies to the named boundary. The HTTP service supports trained ModernBERT checkpoints and a random placeholder mode. The full browser-to-trained-model path still requires end-to-end verification with the production artifacts.
 
 ## 3. C4 Level 1 — System context
 
@@ -64,7 +64,7 @@ flowchart LR
     class mergelens integrated
 ```
 
-The system boundary covers historical data processing, model training/evaluation, interactive pull-request loading and an online HTTP contract. It does **not** yet contain an end-to-end trained prediction path. GitHub and GH Archive remain external data providers.
+The system boundary covers historical data processing, model training/evaluation, interactive pull-request loading and checkpoint-backed HTTP inference. GitHub and GH Archive remain external data providers.
 
 ## 4. C4 Level 2 — Containers and end-to-end data flow
 
@@ -79,7 +79,7 @@ flowchart LR
         demo["Local demo evaluator [PLACEHOLDER/MOCK]<br/>deterministic text heuristic<br/>default frontend mode"]
         inference["Inference API [INTEGRATED contract]<br/>FastAPI · Pydantic<br/>GET /health · POST /predict"]
         random["HTTP predictor [PLACEHOLDER/MOCK]<br/>dummy-random-v1"]
-        bridge["Trained inference bridge [PLANNED/GAP]<br/>tokenization · checkpoint loading · mapping"]
+        bridge["Trained inference bridge [INTEGRATED]<br/>text normalization · language detection · tokenization · checkpoint inference"]
     end
 
     subgraph offline["Offline learning path"]
@@ -98,10 +98,11 @@ flowchart LR
     frontend -->|default local evaluation| demo
     demo -->|class, P merged, mode and latency| frontend
     frontend -.->|live mode: POST /predict<br/>title + description| inference
-    inference --> random
+    inference -->|without checkpoint| random
     random -->|random class and score| inference
     inference --> frontend
-    bridge -.-> inference
+    inference -->|configured checkpoint| bridge
+    bridge -->|class and score, optional warning| inference
 
     gharchive -->|historical event stream| collection
     github -.->|authenticated API enrichment| collection
@@ -114,7 +115,7 @@ flowchart LR
     persistence -.-> tokenBridge
     tokenBridge -.->|input_ids + attention_mask| training
     training --> artifact
-    artifact -.-> bridge
+    artifact -->|read-only model volume| bridge
 
     classDef external fill:#263447,stroke:#8da2b8,color:#ffffff
     classDef standalone fill:#17365d,stroke:#60a5fa,color:#ffffff
@@ -123,17 +124,17 @@ flowchart LR
     classDef gap fill:#30204f,stroke:#a78bfa,color:#ffffff
 
     class user,github,gharchive external
-    class frontend,persistence,database,inference integrated
+    class frontend,persistence,database,inference,bridge integrated
     class collection,preprocessing,training,artifact standalone
     class demo,random placeholder
-    class tokenBridge,bridge gap
+    class tokenBridge gap
 ```
 
-The arrows show two incomplete model-serving joins rather than claiming a continuous ML pipeline: preprocessing emits cleaned text and partitions but not classifier token columns; the HTTP service does not load a classifier checkpoint. PostgreSQL is integrated as an optional offline persistence path with schema validation, transactional imports and verification; it does not by itself close either model-serving gap.
+Preprocessing emits cleaned text and partitions. The offline adapter for classifier token columns remains a gap. HTTP inference can load configured checkpoints from local artifact storage. PostgreSQL is integrated as an optional offline persistence path with schema validation, transactional imports and verification.
 
 ### 4.1 Current contract boundary
 
-The frontend retrieves nullable public contributor metadata for display, but `evaluatePullRequest` constructs the live prediction payload from only:
+The frontend retrieves nullable public contributor metadata and can include it in an evaluation request. The text-only baseline request is:
 
 ```json
 {
@@ -142,10 +143,11 @@ The frontend retrieves nullable public contributor metadata for display, but `ev
 }
 ```
 
-As a provisional realization related to the separate `FR-ML-05` experiment, the FastAPI request model also accepts seven optional contributor fields so the boundary can evolve without breaking clients. This is a current contract decision, not an MVP product requirement. Neither current runtime path uses a trained classifier:
+For the separate `FR-ML-05` experiment, the FastAPI request model accepts seven optional contributor fields. Live inference uses Phase 2 when its checkpoint and all seven fields are available, and Phase 1 otherwise. The supported runtime modes are:
 
 - default `VITE_INFERENCE_MODE=mock`: deterministic `local-demo-heuristic-v0 (placeholder)` in the browser;
-- optional live mode: HTTP `dummy-random-v1`, whose score is generated with `random()`.
+- live mode with a configured checkpoint: trained HTTP inference;
+- live mode without a configured checkpoint: `dummy-random-v1`.
 
 Normal prediction never trains a model.
 
@@ -187,7 +189,7 @@ flowchart LR
     end
 
     trained["Checkpoint Predictor [IMPLEMENTED-STANDALONE]<br/>pr-classifier/pr_classifier.py"]
-    missing["Raw-text/tokenizer/HTTP adapter [PLANNED/GAP]"]
+    serving["ModelServer [INTEGRATED]<br/>shared text preparation · language detection · checkpoint inference"]
 
     actor --> loader
     loader --> githubClient
@@ -201,7 +203,7 @@ flowchart LR
     inferenceClient -.->|live health probe| health
     inferenceClient -.->|live HTTP POST| contract
     contract --> endpoint
-    endpoint --> randomPredictor
+    endpoint -->|without checkpoint| randomPredictor
     randomPredictor --> response
     response --> inferenceClient
     inferenceClient --> app
@@ -210,8 +212,9 @@ flowchart LR
     app --> visual
     prediction --> actor
 
-    trained -.-> missing
-    missing -.-> endpoint
+    endpoint -->|configured checkpoint| serving
+    trained --> serving
+    serving --> response
     app -.->|invalidate active request ID when PR changes| app
 
     classDef external fill:#263447,stroke:#8da2b8,color:#ffffff
@@ -224,7 +227,7 @@ flowchart LR
     class loader,githubClient,app,preview,inferenceClient,prediction,analytics,visual,health,contract,endpoint,response integrated
     class trained standalone
     class localMock,randomPredictor placeholder
-    class missing gap
+    class serving integrated
 ```
 
 ### 5.1 Asynchronous correctness
@@ -290,7 +293,7 @@ flowchart TB
 | Default local demo evaluator and live API client | `sys-src/frontend/src/services/inferenceApi.ts` | `PLACEHOLDER/MOCK` + `INTEGRATED` contract |
 | Optional Phase 2 input and exact request preview | frontend settings, preview card and inference client | `INTEGRATED`; text-only baseline remains default |
 | Frontend CI | `.github/workflows/frontend-ci.yml` | `INTEGRATED` for frontend only |
-| FastAPI inference service | `sys-src/backend/inference/` | `INTEGRATED` HTTP contract; `PLACEHOLDER/MOCK` predictor |
+| FastAPI inference service | `sys-src/backend/inference/` | `INTEGRATED` HTTP contract and configurable trained predictor; placeholder mode available |
 | Data collection and enrichment | `sys-src/backend/data-collection/` | `IMPLEMENTED-STANDALONE` |
 | Preprocessing | `sys-src/backend/preprocessing/` | `IMPLEMENTED-STANDALONE` |
 | ModernBERT classifier, training, evaluation and checkpoint predictor | `sys-src/backend/pr-classifier/` | `IMPLEMENTED-STANDALONE` |
@@ -298,7 +301,7 @@ flowchart TB
 | File persistence | module output directories and configured paths | `INTEGRATED` offline files |
 | PostgreSQL persistence, import and verification | `sys-src/database/` | `INTEGRATED` offline persistence with automated tests |
 | Preprocessing text-to-token bridge | no implementation | `PLANNED/GAP` |
-| Trained classifier HTTP adapter | no implementation | `PLANNED/GAP` |
+| Trained classifier HTTP adapter | `sys-src/backend/inference/model_serving.py` | `INTEGRATED`; production artifact E2E verification pending |
 | Backend CI workflow | `.github/workflows/backend-ci.yml` | `INTEGRATED`; isolated core, classifier and Compose-contract jobs |
 
 ## 8. Interface contracts
@@ -336,11 +339,24 @@ Canonical response:
   "predicted_class": "merged",
   "merge_probability": 0.81,
   "model_version": "model-version",
-  "latency_ms": 42.5
+  "latency_ms": 42.5,
+  "warning": null
 }
 ```
 
 `merge_probability` represents `P(merged)`. The UI records execution mode. In live mode it prefers service-reported latency and falls back to browser-measured round-trip latency only if the response omits `latency_ms`; the current FastAPI response always supplies it.
+
+The `warning` field contains an optional object with a machine-readable `code`
+and a human-readable `message`. The trained inference service returns
+`code: non_english` only for confidently non-English requests (`FR-UI-10`).
+The HTTP response remains successful and includes the normal prediction. The
+frontend warning presentation is pending.
+
+`model_serving.py` reuses `clean_text()` and `detect_pr_language()` from
+`backend/preprocessing/` before tokenizing a request with the saved tokenizer.
+The language classification is used for the warning and never filters the request.
+The inference Dockerfile copies these shared modules and installs the language
+detector dependencies. Checkpoints enter at runtime through the read-only model volume.
 
 ### 8.4 Classifier prepared-data and artifact contract
 
@@ -360,7 +376,7 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
 3. Preprocessing transforms model-independent records, preserves nullable metadata, identifies duplicates and creates group-aware balanced partitions.
 4. To satisfy `FR-PREP-06` with the current classifier, the missing adapter would transform cleaned title/description into the classifier's prepared-data contract.
 5. Training consumes tokenized prepared partitions and writes self-contained Phase 1 or Phase 2 checkpoints.
-6. To satisfy `FR-UI-09` with the current classifier, the missing inference adapter would load a checkpoint and apply its representation policy to raw HTTP requests.
+6. The inference adapter loads a configured checkpoint and applies shared text normalization, language detection and checkpoint tokenization to raw HTTP requests (`FR-UI-09`, `FR-UI-10`).
 7. Both phases select the checkpoint with the highest validation accuracy.
    Lower validation loss and then the earlier epoch break ties. The held-out
    test partition is reserved for the final evaluation under `FR-ML-02`.
@@ -383,7 +399,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | Classifier training, checkpoints, evaluation and offline prediction | `pr-classifier/test/test_pr_classifier.py` |
 | Frontend installation and build | Node.js 24 GitHub Actions workflow |
 | Backend automated workflow | GitHub Actions runs core suites against PostgreSQL, classifier tests in an isolated environment, and the containerized frontend-to-inference contract |
-| Trained browser-to-service inference | `PLANNED/GAP`: no checkpoint-backed HTTP path or browser E2E proof |
+| Trained browser-to-service inference | Checkpoint-backed HTTP tests use small trained fixtures; production artifact browser E2E verification pending |
 
 ## 11. Requirements traceability
 
@@ -399,6 +415,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | `FR-UI-04`, `NFR-COR-01` | Request-ID invalidation | `App.tsx`, delayed-response regression test | `INTEGRATED` |
 | `NFR-REP-01`, `AC-05` | Frontend and backend/container CI | `.github/workflows/frontend-ci.yml`, `.github/workflows/backend-ci.yml` | `INTEGRATED`; complete experiment provenance remains open |
 | `NFR-INT-01`, `AC-04` | Strict Pydantic contract | inference HTTP contract tests | `INTEGRATED` contract |
+| `FR-UI-10` | Shared per-PR language detection and optional prediction warning | `backend/inference/model_serving.py`, `backend/inference/main.py`, model-serving tests | Backend implemented; frontend presentation pending |
 | `NFR-INT-02` | Offline/online separation | separate modules and Compose services | `INTEGRATED` separation |
 
 ## 12. Architecture decision log

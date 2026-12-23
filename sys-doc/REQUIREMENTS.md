@@ -118,6 +118,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | `FR-UI-07` | The system shall explain the decision boundary. | The interface states that the result is not proof of quality and does not automate review decisions. |
 | `FR-UI-08` | The system shall provide actionable error feedback. | Retrieval, validation, connectivity and inference failures are distinguishable to the maintainer. |
 | `FR-UI-09` | The live MVP prediction path shall apply the trained title-and-description baseline to the selected pull request. | A raw pull-request request is transformed with the artifact's input contract and served by the recorded trained model; a heuristic or random result does not pass. |
+| `FR-UI-10` | The system shall provide a language-related reliability warning alongside a valid prediction when the PR is confidently detected as non-English. | The prediction remains available with a warning for confidently non-English input. English, uncertain and insufficient-text classifications do not trigger this warning. |
 
 ## 6. Non-functional requirements
 

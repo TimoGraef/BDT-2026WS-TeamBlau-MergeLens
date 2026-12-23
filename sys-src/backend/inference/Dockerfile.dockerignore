@@ -5,3 +5,5 @@
 !inference/requirements-model.txt
 !pr-classifier/pr_classifier.py
 !pr-classifier/classifier_data.py
+!preprocessing/text_cleaning.py
+!preprocessing/language_detection.py
