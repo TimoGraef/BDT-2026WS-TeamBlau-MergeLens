@@ -148,14 +148,13 @@ The planned frontend allows a repository maintainer to evaluate PRs through the 
 3. The maintainer triggers an evaluation of the PR.
 4. The frontend requests inference through an API and displays the model's prediction.
 
-A **probability score** is currently planned as part of the model output, although the exact presentation may change during development.
+A **probability score** accompanies the predicted merge outcome.
 
-#### Run the inference dummy locally
+#### Run inference locally
 
-From the repository root, run `docker compose -f sys-src/docker-compose.yml up --build inference`.
-The API is available at `http://localhost:8000` and returns random scores for
-integration testing. The [inference user guide](sys-doc/backend/inference/user-guide.md)
-covers requests, frontend setup, and the HTTP contract tests.
+The [inference user guide](sys-doc/backend/inference/user-guide.md) describes how
+to obtain the trained checkpoints, start the container, submit predictions and
+run the HTTP contract tests. The default API URL is `http://localhost:8000`.
 
 **Optional extension, if time permits:** GitHub login could enable maintainers to see a list of open PRs in a repository, select a PR, review its title and description, and request a model evaluation directly from that view.
 

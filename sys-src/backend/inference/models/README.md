@@ -1,6 +1,7 @@
 # Model checkpoints (not versioned here)
 
-Place the trained checkpoints from the MergeLens-Artifacts repository here:
+Copy `phase1/` and `phase2/` from a single run in `Classifier/` in
+[MergeLens-Artifacts](https://github.com/TimoGraef/MergeLens-Artifacts) here:
 
 ```
 models/
@@ -8,6 +9,6 @@ models/
   phase2/   run.json, text/, tokenizer/, fusion.safetensors
 ```
 
-`docker compose up` mounts this directory read-only at `/models`. The service
-serves Phase 2 when all seven author features are present and falls back to
-Phase 1 otherwise. Set `MERGELENS_MODEL_DIR=` (empty) to run the placeholder.
+Docker Compose mounts this directory read-only at `/models`. Set
+`MERGELENS_MODEL_DIR=/models` to load the checkpoints. For download and startup
+instructions, see the [Inference User Guide](../../../../sys-doc/backend/inference/user-guide.md).

@@ -1,14 +1,58 @@
 # MergeLens Inference User Guide
 
-The inference API serves trained MergeLens checkpoints or, when no model is
-configured, random predictions identified as `dummy-random-v1` for integration tests.
+The inference API predicts PR merge outcomes using the trained MergeLens classifier.
+Phase 1 uses PR text, and Phase 2 additionally uses author metadata.
+
+## Obtain the Model Artifacts
+
+With access to the private [MergeLens-Artifacts](https://github.com/TimoGraef/MergeLens-Artifacts)
+repository and Git LFS installed, clone it alongside the MergeLens repository:
+
+```sh
+git lfs install
+git clone https://github.com/TimoGraef/MergeLens-Artifacts.git
+git -C MergeLens-Artifacts lfs pull
+```
+
+`Classifier/` contains the available model runs, each in its own directory
+(for example, `Classifier/full-run-batch8-17-12/`). Copy `phase1/` and `phase2/`
+from the same run into `sys-src/backend/inference/models/`:
+
+```text
+models/
+  phase1/
+    run.json
+    text/
+    tokenizer/
+  phase2/
+    run.json
+    text/
+    tokenizer/
+    fusion.safetensors
+```
+
+The checkpoint directories contain the trained weights, model configuration,
+tokenizer and run metadata. Phase 2 also contains the fusion weights and the
+training-derived metadata scaling in `run.json`. The model artifacts are excluded
+from Git and mounted read-only by Docker Compose.
 
 ## Start the API
 
-From the repository root, run:
+Set the following in a local `sys-src/.env` file, using your configured local
+database password. Compose requires `POSTGRES_PASSWORD` even when starting only inference.
+
+```dotenv
+MERGELENS_MODEL_DIR=/models
+POSTGRES_PASSWORD=your-local-password
+```
+
+Alternatively, set `MERGELENS_MODELS_PATH` to an absolute path to the selected
+model run to mount its checkpoints directly. Keep `MERGELENS_MODEL_DIR=/models`.
+
+From the MergeLens repository root, run:
 
 ```sh
-docker compose -f sys-src/docker-compose.yml up --build inference
+docker compose --env-file sys-src/.env -f sys-src/docker-compose.yml up --build inference
 ```
 
 The default URL is `http://localhost:8000`. Set `INFERENCE_PORT` to change the
@@ -17,9 +61,9 @@ the published URL. `INFERENCE_CORS_ORIGINS` accepts a comma-separated list of
 allowed browser origins and defaults to `http://localhost:3000,http://localhost:5173`.
 Set `VITE_INFERENCE_API_URL` at frontend build time to make that URL the default.
 
-For trained inference, place the `phase1/` and `phase2/` checkpoints in
-`sys-src/backend/inference/models/` and set `MERGELENS_MODEL_DIR=/models` before
-starting Compose. `MERGELENS_MODELS_PATH` can point to an existing checkpoint directory.
+The service uses the CPU by default. Check `GET /health` to confirm that the
+model has loaded. With both checkpoints available, `phases` contains `phase1`
+and `phase2`, and `model_version` starts with `modernbert-`.
 
 ## Send a Request
 
@@ -52,13 +96,14 @@ English, uncertain and insufficient-text inputs receive no warning.
 Optional author fields are `user_followers`, `user_following`, `user_public_repos`,
 `user_public_gists`, `user_has_bio`, `user_has_public_email`, and
 `account_age_days`. Omit unknown values or send `null`. Count account age in
-completed days at PR opening. The dummy validates these fields and generates its
-score independently of their values. Trained inference uses Phase 2 when its
+completed days at PR opening. Trained inference uses Phase 2 when its
 checkpoint and all seven author features are available. Otherwise it uses Phase 1.
 
 ## Run the HTTP Tests
 
-With the API running, use this command from the repository root:
+The HTTP contract tests expect the dummy predictor. Set `MERGELENS_MODEL_DIR=` in
+the local environment file and restart the API with the Compose command above.
+Confirm that `/health` reports `dummy-random-v1`, then run from the repository root:
 
 ```sh
 python sys-src/backend/inference/test/test_http_contract.py
@@ -67,3 +112,5 @@ python sys-src/backend/inference/test/test_http_contract.py
 The script defaults to `http://127.0.0.1:8000`. Set `INFERENCE_TEST_URL` for another
 URL or to enable the HTTP tests when using `unittest discover -s test` from the
 inference module directory.
+
+Restore `MERGELENS_MODEL_DIR=/models` and restart the service for trained inference.
