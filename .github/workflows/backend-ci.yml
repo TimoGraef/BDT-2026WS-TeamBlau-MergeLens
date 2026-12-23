@@ -133,6 +133,9 @@ jobs:
       - name: Build and start the application surfaces
         working-directory: sys-src
         run: docker compose up -d --build postgres inference frontend
+      - name: Verify the model runtime in the inference image
+        working-directory: sys-src
+        run: docker compose run --rm --no-deps --entrypoint python inference -c "from model_serving import ModelServer"
       - name: Wait for services and verify contracts
         run: |
           for attempt in {1..30}; do

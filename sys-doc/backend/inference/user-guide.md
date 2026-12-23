@@ -116,3 +116,19 @@ inference module directory.
 
 Remove the empty `MERGELENS_MODEL_DIR` setting or set it to `/models`, then restart
 the service for trained inference.
+
+## Verify Trained Inference
+
+From `sys-src/`, start the trained API and run the artifact-backed HTTP tests.
+Use the tokenized Parquet snapshot associated with the selected model run and
+substitute its filename below. Both checkpoints must be available.
+
+```sh
+docker compose up -d --build --wait inference
+docker compose run --rm --no-deps -e INFERENCE_TEST_URL=http://inference:8000 -e INFERENCE_TEST_DATASET=/test-data/prepared.parquet -e PYTHONPATH=/app -v "./backend/pr-classifier/input/tokenized_<timestamp>.parquet:/test-data/prepared.parquet:ro" -v "./backend/inference/test/test_trained_inference.py:/test-data/test_trained_inference.py:ro" --entrypoint python inference -m unittest discover -s /test-data -p test_trained_inference.py -v
+```
+
+The tests verify the dataset hash and compare the API against the offline
+predictor for four held-out PRs per model phase, covering both outcome classes
+and short and long inputs. They also verify Phase 1 fallback with incomplete
+metadata. Probabilities must agree within an absolute tolerance of `1e-5`.

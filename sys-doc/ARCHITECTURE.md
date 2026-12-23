@@ -400,7 +400,8 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | Classifier training, checkpoints, evaluation and offline prediction | `pr-classifier/test/test_pr_classifier.py` |
 | Frontend installation and build | Node.js 24 GitHub Actions workflow |
 | Backend automated workflow | GitHub Actions runs core suites against PostgreSQL, classifier tests in an isolated environment, and the containerized frontend-to-inference contract |
-| Trained browser-to-service inference | Checkpoint-backed HTTP tests use small trained fixtures; production artifact browser E2E verification pending |
+| Trained HTTP inference | `inference/test/test_model_serving.py` uses small trained fixtures; `inference/test/test_trained_inference.py` passed with both production checkpoints and the matching held-out PR dataset |
+| Trained browser-to-service inference | Separate browser E2E verification pending |
 
 ## 11. Requirements traceability
 
@@ -409,7 +410,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | `FR-DATA-01`–`FR-DATA-05` | Historical collection, enrichment and local persistence | `backend/data-collection/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-PREP-01`–`FR-PREP-05` | Cleaning, language filtering, metadata preparation, duplicates and split output | `backend/preprocessing/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-DATA-05`, `FR-PREP-05`, `NFR-REP-02` | File persistence plus PostgreSQL import/repository/verification path | `backend/data-collection/`, `backend/preprocessing/`, `database/` and tests | `INTEGRATED` offline persistence; one complete acquisition-to-model run remains to be demonstrated |
-| `FR-PREP-06` | Shared per-PR tokenization and offline dataset export | `backend/preprocessing/tokenization.py`, `backend/inference/model_serving.py` and their tests | Implemented; deployed equivalence verification pending |
+| `FR-PREP-06` | Shared per-PR tokenization and offline dataset export | `backend/preprocessing/tokenization.py`, `backend/inference/model_serving.py` and `inference/test/test_trained_inference.py` | Verified through the deployed HTTP API on held-out PRs |
 | `FR-ML-01`–`FR-ML-04` | ModernBERT Phase 1, evaluation, checkpoint and offline Predictor | `backend/pr-classifier/` and its tests | `IMPLEMENTED-STANDALONE` |
 | `FR-ML-05` | Phase 2 fusion implementation and comparison command | classifier code/tests | `IMPLEMENTED-STANDALONE`; scientific suitability/evidence open |
 | `FR-UI-01`, `FR-UI-02` | GitHub adapter and frontend state | `githubApi.ts`, frontend tests | `INTEGRATED` |
