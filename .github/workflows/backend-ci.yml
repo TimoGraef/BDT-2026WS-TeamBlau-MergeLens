@@ -89,6 +89,32 @@ jobs:
         working-directory: sys-src/backend/pr-classifier
         run: python -m pytest -q test
 
+  model-serving:
+    name: Trained checkpoint serving
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            sys-src/backend/inference/requirements.txt
+            sys-src/backend/inference/requirements-model.txt
+            sys-src/backend/pr-classifier/requirements.txt
+      - name: Install model-serving dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest httpx
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            -r sys-src/backend/inference/requirements.txt \
+            -r sys-src/backend/inference/requirements-model.txt \
+            -r sys-src/backend/pr-classifier/requirements.txt
+      - name: Verify real checkpoints through the HTTP contract
+        env:
+          PYTHONPATH: sys-src/backend/inference:sys-src/backend/pr-classifier
+        run: python -m pytest -q sys-src/backend/inference/test/test_model_serving.py
+
   compose-integration:
     name: Frontend to inference container contract
     runs-on: ubuntu-latest

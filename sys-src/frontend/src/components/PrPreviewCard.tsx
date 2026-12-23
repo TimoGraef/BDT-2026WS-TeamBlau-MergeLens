@@ -1,10 +1,44 @@
 import { useState } from 'react';
 import type { PullRequestRecord } from '../types/pr';
+import { GITHUB_REST_API_VERSION, GITHUB_SOURCE_ENDPOINTS } from '../services/githubApi';
 import {
   buildPullRequestKey,
   computeTextMetrics,
+  formatCount,
   formatShortDate,
 } from '../utils/formatters';
+
+const DESCRIPTION_COLLAPSE_LINES = 12;
+
+export function PrDescription({ description }: { description: string }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!description.trim()) {
+    return <p className="muted-text">No description provided.</p>;
+  }
+  const lineCount = description.split(/\r?\n/).length;
+  const isCollapsible = lineCount > DESCRIPTION_COLLAPSE_LINES || description.length > 1200;
+  const collapsed = isCollapsible && !expanded;
+  return (
+    <>
+      <pre
+        className={`description-text ${collapsed ? 'description-text--collapsed' : ''}`}
+        data-testid="pr-description"
+      >
+        {description}
+      </pre>
+      {isCollapsible && (
+        <button
+          type="button"
+          className="btn-link description-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </>
+  );
+}
 
 interface PrPreviewCardProps {
   pr: PullRequestRecord | null;
@@ -24,7 +58,7 @@ export function PrPreviewCard({
   if (!pr) {
     return (
       <section className="card empty-card" aria-label="Pull request preview">
-        <h2 className="card-title">2. Pull Request Inspection</h2>
+        <h2 className="card-title">2. Pull Request Overview</h2>
         <p className="empty-state-text">
           Load a pull request above to inspect its title and description before requesting an
           evaluation.
@@ -70,25 +104,17 @@ export function PrPreviewCard({
             </span>
           </div>
           <h2 className="pr-title">{pr.title}</h2>
-          <div className="pr-meta-row">
-            {pr.authorAvatarUrl ? (
-              <img
-                src={pr.authorAvatarUrl}
-                alt=""
-                className="author-avatar"
-                width="20"
-                height="20"
-              />
-            ) : (
-              <span className="author-avatar-fallback" aria-hidden="true">
-                {pr.authorLogin.slice(0, 1).toUpperCase()}
-              </span>
-            )}
-            <p className="pr-meta">
-              Opened by <strong>@{pr.authorLogin}</strong> on {formatShortDate(pr.createdAt)}{' '}
-              &middot; {metrics.wordCount} words sent to classifier
+          <p className="pr-meta">
+            Opened by <strong>@{pr.authorLogin}</strong> on {formatShortDate(pr.createdAt)}
+            {pr.mergedAt && <> &middot; merged {formatShortDate(pr.mergedAt)}</>} &middot;{' '}
+            {metrics.wordCount} words sent to classifier
+          </p>
+          {pr.baseRef && (
+            <p className="pr-branches" aria-label="Branches">
+              <code>{pr.baseRef}</code> <span aria-hidden="true">&larr;</span>{' '}
+              <code>{pr.headLabel || 'unknown'}</code>
             </p>
-          </div>
+          )}
         </div>
 
         <button
@@ -100,6 +126,33 @@ export function PrPreviewCard({
           {isEvaluating ? 'Evaluating...' : 'Evaluate PR'}
         </button>
       </div>
+
+      <dl className="pr-diff-stats" aria-label="Diff statistics">
+        <div>
+          <dt>Additions</dt>
+          <dd className="diff-add">+{formatCount(pr.additions)}</dd>
+        </div>
+        <div>
+          <dt>Deletions</dt>
+          <dd className="diff-del">&minus;{formatCount(pr.deletions)}</dd>
+        </div>
+        <div>
+          <dt>Files</dt>
+          <dd>{formatCount(pr.changedFiles)}</dd>
+        </div>
+        <div>
+          <dt>Commits</dt>
+          <dd>{formatCount(pr.commits)}</dd>
+        </div>
+        <div>
+          <dt>Comments</dt>
+          <dd>
+            {pr.comments === null && pr.reviewComments === null
+              ? '—'
+              : formatCount((pr.comments ?? 0) + (pr.reviewComments ?? 0))}
+          </dd>
+        </div>
+      </dl>
 
       {pr.labels.length > 0 && (
         <div className="label-list" aria-label="Pull request labels">
@@ -113,8 +166,8 @@ export function PrPreviewCard({
 
       {pr.state !== 'open' && (
         <div className="alert alert-info" role="note">
-          <strong>Historical PR note:</strong> This PR is already <code>{pr.state}</code>. GitHub
-          API text may include edits made after initial submission; MergeLens sends only the title
+          <strong>Historical PR note:</strong> This PR is already <code>{pr.state}</code>. The
+          GitHub REST API returns the current text, which may include edits made after initial submission; MergeLens sends only the title
           and description.
         </div>
       )}
@@ -132,7 +185,7 @@ export function PrPreviewCard({
         {includeContributorMetadata
           ? metadata
             ? 'Available contributor metadata is included as optional Phase 2 input.'
-            : 'Phase 2 metadata is enabled, but GitHub returned no usable contributor metadata.'
+            : 'Phase 2 metadata is enabled, but GET /users/{login} returned no usable contributor metadata.'
           : 'Optional contributor metadata is disabled; the text-only baseline is active.'}{' '}
         Code diffs and repository files are never sent.
       </div>
@@ -166,12 +219,20 @@ export function PrPreviewCard({
 
         {viewMode === 'payload' ? (
           <pre className="description-text payload-json">{exactModelPayload}</pre>
-        ) : metrics.hasDescription ? (
-          <pre className="description-text">{pr.description}</pre>
         ) : (
-          <p className="muted-text">No description provided.</p>
+          <PrDescription description={pr.description} />
         )}
       </div>
+
+      <p className="source-line">
+        Source: GitHub REST API v{GITHUB_REST_API_VERSION} &middot;{' '}
+        {GITHUB_SOURCE_ENDPOINTS.map((endpoint, index) => (
+          <span key={endpoint}>
+            {index > 0 && ' · '}
+            <code>{endpoint}</code>
+          </span>
+        ))}
+      </p>
     </section>
   );
 }

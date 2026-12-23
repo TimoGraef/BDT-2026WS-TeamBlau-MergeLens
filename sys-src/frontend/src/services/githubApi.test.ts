@@ -3,6 +3,7 @@ import {
   fetchOpenPullRequests,
   fetchPullRequest,
   GitHubApiError,
+  mapAuthorProfile,
   parsePullRequestInput,
   parseRepositoryInput,
 } from './githubApi';
@@ -55,6 +56,14 @@ describe('githubApi network requests', () => {
         return Promise.resolve(
           new Response(
             JSON.stringify({
+              login: 'alice',
+              name: 'Alice Doe',
+              avatar_url: 'https://avatars.example.com/alice.png',
+              html_url: 'https://github.com/alice',
+              type: 'User',
+              company: '@team',
+              location: 'Berlin',
+              blog: 'alice.dev',
               followers: 42,
               following: 7,
               public_repos: 12,
@@ -83,6 +92,14 @@ describe('githubApi network requests', () => {
             updated_at: '2026-11-10T10:00:00Z',
             user: { login: 'alice', avatar_url: 'https://example.com/a.png' },
             labels: [{ name: 'feature' }, { name: 'frontend' }],
+            additions: 120,
+            deletions: 8,
+            changed_files: 5,
+            commits: 3,
+            comments: 2,
+            review_comments: 4,
+            base: { ref: 'main', repo: { full_name: 'team/repo' } },
+            head: { ref: 'feat/triage', label: 'alice:feat/triage' },
           }),
           { status: 200 },
         ),
@@ -114,10 +131,68 @@ describe('githubApi network requests', () => {
       hasPublicEmail: false,
       accountAgeDays: 2191,
     });
+    expect(record).toMatchObject({
+      repoFullName: 'team/repo',
+      baseRef: 'main',
+      headLabel: 'alice:feat/triage',
+      additions: 120,
+      deletions: 8,
+      changedFiles: 5,
+      commits: 3,
+      comments: 2,
+      reviewComments: 4,
+    });
+    expect(record.authorProfile).toMatchObject({
+      login: 'alice',
+      name: 'Alice Doe',
+      avatarUrl: 'https://avatars.example.com/alice.png',
+      htmlUrl: 'https://github.com/alice',
+      bio: 'Maintainer',
+      company: '@team',
+      location: 'Berlin',
+      blog: 'alice.dev',
+      type: 'User',
+      followers: 42,
+      accountAgeDays: 2191,
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.github.com/users/alice',
       expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }) }),
     );
+  });
+
+  it('still returns the PR when GET /users/{login} fails', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('/users/')
+          ? new Response('{}', { status: 403 })
+          : new Response(
+              JSON.stringify({
+                id: 1,
+                number: 3,
+                title: 'chore: bump deps',
+                body: null,
+                state: 'open',
+                draft: false,
+                html_url: 'https://github.com/team/repo/pull/3',
+                created_at: '2026-11-08T10:00:00Z',
+                updated_at: '2026-11-08T10:00:00Z',
+                user: { login: 'carol' },
+              }),
+              { status: 200 },
+            ),
+      ),
+    );
+
+    const record = await fetchPullRequest(
+      { owner: 'team', repo: 'repo', number: 3 },
+      { fetchImpl: fetchMock },
+    );
+    expect(record.title).toBe('chore: bump deps');
+    expect(record.authorProfile).toBeNull();
+    expect(record.contributorMetadata).toBeNull();
+    expect(record.additions).toBeNull();
+    expect(record.repoFullName).toBe('team/repo');
   });
 
   it('surfaces actionable errors for 404, 403 rate limit, 401, and network failures', async () => {
@@ -174,6 +249,39 @@ describe('githubApi network requests', () => {
       number: 77,
       title: 'fix: prevent crash on empty body',
       authorLogin: 'bob',
+    });
+  });
+});
+
+describe('mapAuthorProfile', () => {
+  it('normalises missing optional fields and detects bots', () => {
+    const profile = mapAuthorProfile(
+      {
+        login: 'dependabot[bot]',
+        type: 'Bot',
+        name: '',
+        bio: '   ',
+        company: null,
+        created_at: '2019-04-16T22:34:25Z',
+      },
+      '2019-04-15T00:00:00Z',
+    );
+
+    expect(profile).toMatchObject({
+      login: 'dependabot[bot]',
+      name: null,
+      avatarUrl: null,
+      htmlUrl: 'https://github.com/dependabot%5Bbot%5D',
+      bio: null,
+      company: null,
+      location: null,
+      blog: null,
+      type: 'Bot',
+      followers: 0,
+      following: 0,
+      publicRepos: 0,
+      publicGists: 0,
+      accountAgeDays: null,
     });
   });
 });

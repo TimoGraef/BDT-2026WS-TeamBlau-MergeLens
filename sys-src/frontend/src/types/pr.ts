@@ -16,6 +16,28 @@ export interface ContributorMetadata {
   accountAgeDays: number | null;
 }
 
+export type AuthorAccountType = 'User' | 'Bot' | 'Organization';
+
+export interface AuthorProfile {
+  login: string;
+  name: string | null;
+  avatarUrl: string | null;
+  htmlUrl: string;
+  bio: string | null;
+  company: string | null;
+  location: string | null;
+  blog: string | null;
+  email: string | null;
+  type: AuthorAccountType;
+  followers: number;
+  following: number;
+  publicRepos: number;
+  publicGists: number;
+  createdAt: string;
+  /** Account age in whole days at the moment the PR was opened. */
+  accountAgeDays: number | null;
+}
+
 export interface PullRequestRecord {
   id: number;
   owner: string;
@@ -27,8 +49,18 @@ export interface PullRequestRecord {
   draft: boolean;
   authorLogin: string;
   authorAvatarUrl: string | null;
+  authorProfile?: AuthorProfile | null;
   contributorMetadata?: ContributorMetadata | null;
   htmlUrl: string;
+  repoFullName: string;
+  baseRef: string;
+  headLabel: string;
+  additions: number | null;
+  deletions: number | null;
+  changedFiles: number | null;
+  commits: number | null;
+  comments: number | null;
+  reviewComments: number | null;
   createdAt: string;
   updatedAt: string;
   mergedAt: string | null;
@@ -69,6 +101,8 @@ export interface InferenceResult {
   latencyMs: number;
   mode: InferenceMode;
   evaluatedAt: string;
+  /** Exact payload sent to POST /predict (attached by the app for transparency). */
+  request?: InferenceRequest;
 }
 
 export interface EvaluationHistoryEntry {
