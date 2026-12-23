@@ -1,0 +1,7 @@
+**
+!inference/main.py
+!inference/model_serving.py
+!inference/requirements.txt
+!inference/requirements-model.txt
+!pr-classifier/pr_classifier.py
+!pr-classifier/classifier_data.py
