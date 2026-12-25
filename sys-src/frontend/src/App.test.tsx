@@ -8,7 +8,7 @@ describe('MergeLens App end-to-end flow', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads a PR from GitHub API, evaluates it, and records it in the triage queue', async () => {
+  it('loads a PR from the GitHub REST API, evaluates it, and records it in the triage queue', async () => {
     const user = userEvent.setup();
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(

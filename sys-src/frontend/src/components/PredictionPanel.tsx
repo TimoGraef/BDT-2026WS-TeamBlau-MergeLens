@@ -1,5 +1,7 @@
 import type { InferenceResult } from '../types/pr';
 import {
+  describeInferenceInputs,
+  describeModelVersion,
   formatLatency,
   formatPredictionLabel,
   formatProbability,
@@ -23,7 +25,8 @@ export function PredictionPanel({
         <div>
           <h2 className="card-title">3. Model Triage Indication</h2>
           <p className="card-description">
-            Binary merge-outcome estimate based strictly on PR title and description.
+            Round trip to <code>POST /predict</code>: what was sent, which model answered, and the
+            merge-outcome estimate.
           </p>
         </div>
       </div>
@@ -46,8 +49,16 @@ export function PredictionPanel({
         </p>
       )}
 
-      {!isEvaluating && result && (
+      {!isEvaluating && result && (() => {
+        const modelInfo = describeModelVersion(result.modelVersion);
+        return (
         <div className="prediction-body">
+          {modelInfo.kind === 'placeholder' && (
+            <div className="alert alert-warning" role="note">
+              <strong>Placeholder model:</strong> <code>{result.modelVersion}</code> is not a
+              trained classifier. Scores are for UI demonstration only.
+            </div>
+          )}
           <div className="prediction-hero">
             <div className="prediction-summary">
               <span className="section-label">Predicted Outcome</span>
@@ -62,7 +73,7 @@ export function PredictionPanel({
                   P(merged): {formatProbability(result.mergeProbability)}
                 </span>
                 <span className="breakdown-pill breakdown-pill--negative">
-                  Closed: {formatProbability(result.closedProbability)}
+                  P(closed): {formatProbability(result.closedProbability)}
                 </span>
               </div>
             </div>
@@ -79,9 +90,15 @@ export function PredictionPanel({
               <dd>{result.mode === 'live' ? 'Live FastAPI Service' : 'Local Demo Placeholder'}</dd>
             </div>
             <div className="metadata-item">
-              <dt>Model Version</dt>
-              <dd>
-                <code>{result.modelVersion}</code>
+              <dt>Inputs Sent</dt>
+              <dd data-testid="inputs-sent">{describeInferenceInputs(result.request)}</dd>
+            </div>
+            <div className="metadata-item">
+              <dt>Model</dt>
+              <dd data-testid="model-version-label">
+                {modelInfo.label}
+                <br />
+                <code className="model-version-code">{result.modelVersion}</code>
               </dd>
             </div>
             <div className="metadata-item">
@@ -96,7 +113,8 @@ export function PredictionPanel({
             correctness, or closure reason, and does not automate review decisions.
           </div>
         </div>
-      )}
+        );
+      })()}
     </section>
   );
 }

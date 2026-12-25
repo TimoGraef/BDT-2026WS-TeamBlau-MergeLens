@@ -10,6 +10,11 @@ Standalone runs use one prepared Parquet snapshot. This local adapter supports
 development while the shared interface is coordinated with the preprocessing
 and database branches. Tests use synthetic tokenized records.
 
+Shared tokenized snapshots are available under `Tokenization/` in
+[MergeLens-Artifacts](https://github.com/TimoGraef/MergeLens-Artifacts) (private
+repository, Git LFS required). Use a tokenized Parquet snapshot from this directory
+as the training input.
+
 | Column | Prepared value |
 |---|---|
 | `pr_id` | Stable, non-null PR identifier |
@@ -43,19 +48,20 @@ complete author metadata. `comparison.json` records any test exclusions.
 ## Train and evaluate with Docker
 
 Save the snapshot as `sys-src/backend/pr-classifier/input/prepared.parquet` and
-run from `sys-src/`.
+run from `sys-src/`. Set `POSTGRES_PASSWORD` in the local `.env` file as required
+by Compose.
 
 ```sh
 docker compose build pr-classifier
-docker compose run --rm pr-classifier phase1 --dataset input/prepared.parquet --output output/phase1
-docker compose run --rm pr-classifier phase2 --dataset input/prepared.parquet --phase1 output/phase1 --output output/phase2
-docker compose run --rm pr-classifier evaluate --dataset input/prepared.parquet --phase1 output/phase1 --phase2 output/phase2 --output output/comparison.json
+docker compose run --rm pr-classifier phase1 --dataset input/prepared.parquet --output output/run-name/phase1
+docker compose run --rm pr-classifier phase2 --dataset input/prepared.parquet --phase1 output/run-name/phase1 --output output/run-name/phase2
+docker compose run --rm pr-classifier evaluate --dataset input/prepared.parquet --phase1 output/run-name/phase1 --phase2 output/run-name/phase2 --output output/run-name/comparison.json
 docker compose run --rm --entrypoint python pr-classifier -m unittest discover -s test -v
 ```
 
 Phase 1 downloads the weights and tokenizer into the Compose cache on first
-use. Checkpoints and reports go to the host’s `output/`. Use a new checkpoint
-directory for each run.
+use. Replace `run-name` with a descriptive, unique run name. Checkpoints and
+reports go to the corresponding directory under the host's `output/`.
 
 For local development with Python 3.12, install `requirements.txt` in the
 module directory. Use `python train.py` with the same subcommands and
@@ -74,7 +80,7 @@ docker run --rm --gpus all -e HF_HOME=/model-cache \
   -v "$PWD/backend/pr-classifier/input:/app/input:ro" \
   -v "$PWD/backend/pr-classifier/output:/app/output" \
   -v sys-src_classifier-model-cache:/model-cache \
-  mergelens-pr-classifier:cuda phase1 --device cuda --dataset input/prepared.parquet --output output/phase1
+  mergelens-pr-classifier:cuda phase1 --device cuda --dataset input/prepared.parquet --output output/run-name/phase1
 ```
 
 ## Training and checkpoints
@@ -95,13 +101,32 @@ Checkpoints contain `text/` (configuration and weights), `tokenizer/`, and
 `run.json` (settings, validation history, and dataset hash). Phase 2 copies the
 Phase-1 text model and tokenizer, then adds `fusion.safetensors` and the fitted
 author transforms in `run.json`. The resulting checkpoint is self-contained.
+The saved tokenizer is the unchanged pretrained tokenizer downloaded in Phase 1.
 
 `evaluate` verifies checkpoint provenance and compares both models on the same
 test rows. Its JSON reports accuracy, macro-F1, ROC-AUC, per-class precision,
 recall and F1, and confusion matrices in class order 0, 1. ROC-AUC is null when
 the test split contains a single class.
 
-## Inference
+## Share Run Artifacts
+
+The local `input/` and `output/` directories are excluded from Git. Share a
+completed run through the `Classifier/` directory in MergeLens-Artifacts, keeping
+both checkpoint directories together and using Git LFS for model weights:
+
+```text
+Classifier/
+  run-name/
+    phase1/
+    phase2/
+    comparison.json
+```
+
+The comparison report supports evaluation. Preserve each complete checkpoint
+directory, including its `run.json`, for inference. For deployment, follow the
+[Inference User Guide](../inference/user-guide.md).
+
+## Offline prediction
 
 Load either checkpoint once with `Predictor(checkpoint_dir, device="cpu")`
 from `pr_classifier.py`. Call `predict(records)` with a batch of mappings

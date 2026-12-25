@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { AuthorProfileCard } from './components/AuthorProfileCard';
 import { ComparePanel } from './components/ComparePanel';
 import { EvaluationHistory } from './components/EvaluationHistory';
 import { Header } from './components/Header';
@@ -35,6 +36,7 @@ export function App() {
   const [inferenceApiUrl, setInferenceApiUrl] = useState(DEFAULT_INFERENCE_API_URL);
   const [githubToken, setGithubToken] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [includeContributorMetadata, setIncludeContributorMetadata] = useState(false);
 
   const [healthStatus, setHealthStatus] = useState<InferenceHealthStatus | null>(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
@@ -54,6 +56,25 @@ export function App() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inferenceError, setInferenceError] = useState<string | null>(null);
+
+  const buildInferenceRequest = (pr: PullRequestRecord) => {
+    const metadata = includeContributorMetadata ? pr.contributorMetadata : null;
+    return {
+      title: pr.title,
+      description: pr.description,
+      ...(metadata
+        ? {
+            user_followers: metadata.followers,
+            user_following: metadata.following,
+            user_public_repos: metadata.publicRepos,
+            user_public_gists: metadata.publicGists,
+            user_has_bio: metadata.hasBio,
+            user_has_public_email: metadata.hasPublicEmail,
+            account_age_days: metadata.accountAgeDays,
+          }
+        : {}),
+    };
+  };
 
   const upsertHistory = (pr: PullRequestRecord, result: InferenceResult) => {
     const entryKey = buildPullRequestKey(pr);
@@ -128,10 +149,14 @@ export function App() {
     setInferenceError(null);
     setIsEvaluating(true);
     try {
-      const result = await evaluatePullRequest(
-        { title: evaluatedPr.title, description: evaluatedPr.description },
-        { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
-      );
+      const request = buildInferenceRequest(evaluatedPr);
+      const result = {
+        ...(await evaluatePullRequest(request, {
+          mode: inferenceMode,
+          apiBaseUrl: inferenceApiUrl,
+        })),
+        request,
+      };
       if (requestId === evaluationRequestId.current) {
         setPrediction(result);
       }
@@ -167,10 +192,14 @@ export function App() {
           { owner, repo, number: item.number },
           { token: githubToken || undefined },
         );
-        const result = await evaluatePullRequest(
-          { title: record.title, description: record.description },
-          { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
-        );
+        const request = buildInferenceRequest(record);
+        const result = {
+          ...(await evaluatePullRequest(request, {
+            mode: inferenceMode,
+            apiBaseUrl: inferenceApiUrl,
+          })),
+          request,
+        };
 
         setActivePr(record);
         setPrediction(result);
@@ -227,6 +256,8 @@ export function App() {
         healthStatus={healthStatus}
         isCheckingHealth={isCheckingHealth}
         onCheckHealth={handleCheckHealth}
+        includeContributorMetadata={includeContributorMetadata}
+        onIncludeContributorMetadataChange={setIncludeContributorMetadata}
         activeStep={activeStep}
       />
 
@@ -255,11 +286,25 @@ export function App() {
             onBatchEvaluateOpenPrs={handleBatchEvaluateOpenPrs}
           />
 
-          <PrPreviewCard
-            pr={activePr}
-            isEvaluating={isEvaluating || Boolean(batchProgress)}
-            onEvaluate={handleEvaluate}
-          />
+          {activePr && (
+            <div className="overview-row">
+              <AuthorProfileCard login={activePr.authorLogin} profile={activePr.authorProfile} />
+              <PrPreviewCard
+                pr={activePr}
+                isEvaluating={isEvaluating || Boolean(batchProgress)}
+                includeContributorMetadata={includeContributorMetadata}
+                onEvaluate={handleEvaluate}
+              />
+            </div>
+          )}
+          {!activePr && (
+            <PrPreviewCard
+              pr={null}
+              isEvaluating={false}
+              includeContributorMetadata={includeContributorMetadata}
+              onEvaluate={handleEvaluate}
+            />
+          )}
 
           <PredictionPanel
             result={prediction}

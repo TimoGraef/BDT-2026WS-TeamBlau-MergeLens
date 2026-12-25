@@ -8,6 +8,44 @@ A web-based interface is planned for repository maintainers. PR information, inc
 
 The diagram and workflow below describe the **proposed technical architecture**. Individual components, model choices, data formats, and deployment details may change during implementation.
 
+## Quick Start
+
+1. Install Docker with Compose and Git LFS. Obtain a trained model run from the
+   private [MergeLens-Artifacts repository](https://github.com/TimoGraef/MergeLens-Artifacts)
+   under `Classifier/` and copy both checkpoint directories from the same run:
+
+   ```text
+   sys-src/backend/inference/models/
+     phase1/  run.json, text/, tokenizer/
+     phase2/  run.json, text/, tokenizer/, fusion.safetensors
+   ```
+
+   See the [Inference User Guide](sys-doc/backend/inference/user-guide.md) for
+   download instructions and alternative model paths.
+
+2. Set the following in a local `sys-src/.env` file, using your configured local
+   database password:
+
+   ```dotenv
+   POSTGRES_PASSWORD=your-local-password
+   MERGELENS_MODEL_DIR=/models
+   VITE_INFERENCE_MODE=live
+   ```
+
+3. From the repository root, start the frontend and trained inference API:
+
+   ```sh
+   cd sys-src
+   docker compose up -d --build --wait frontend inference
+   ```
+
+4. Open [http://localhost:3000](http://localhost:3000), load a public PR and select
+   **Evaluate PR**. Enable author metadata to use Phase 2 when all seven features
+   are available. The [health endpoint](http://localhost:8000/health) reports the
+   loaded model version and phases.
+
+Stop both services with `docker compose stop frontend inference` from `sys-src/`.
+
 ## Project Objectives
 
 - Collect and filter relevant **pull-request-related GitHub events** from GH Archive.
@@ -148,14 +186,10 @@ The planned frontend allows a repository maintainer to evaluate PRs through the 
 3. The maintainer triggers an evaluation of the PR.
 4. The frontend requests inference through an API and displays the model's prediction.
 
-A **probability score** is currently planned as part of the model output, although the exact presentation may change during development.
+A **probability score** accompanies the predicted merge outcome.
 
-#### Run the inference dummy locally
-
-From the repository root, run `docker compose -f sys-src/docker-compose.yml up --build inference`.
-The API is available at `http://localhost:8000` and returns random scores for
-integration testing. The [inference user guide](sys-doc/backend/inference/user-guide.md)
-covers requests, frontend setup, and the HTTP contract tests.
+See [Quick Start](#quick-start) for local deployment and the
+[Inference User Guide](sys-doc/backend/inference/user-guide.md) for API usage and tests.
 
 **Optional extension, if time permits:** GitHub login could enable maintainers to see a list of open PRs in a repository, select a PR, review its title and description, and request a model evaluation directly from that view.
 
