@@ -104,6 +104,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | `FR-ML-03` | The system shall report class-sensitive evaluation evidence. | At minimum, per-class precision, recall and F1 plus a confusion matrix are available. |
 | `FR-ML-04` | The system shall preserve the trained model and all information required for consistent prediction. | The preserved model identifies its version, preprocessing assumptions and input-representation contract. |
 | `FR-ML-05` | If the separate seven-feature metadata experiment is conducted, it shall be evaluated against the text-only baseline without replacing it. | Results state incremental predictive effect and discuss completeness, bias, privacy and scientific suitability; the experiment remains outside MVP acceptance. |
+| `FR-ML-06` | The metadata experiment shall support a bounded, traceable search for training settings while preserving the deployed prediction contract. | Candidates are selected using validation data only. The search records settings, intermediate results and elimination decisions, and preserves one deployable winner. |
 
 ### 5.4 Interactive triage
 

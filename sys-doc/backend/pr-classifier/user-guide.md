@@ -108,6 +108,44 @@ test rows. Its JSON reports accuracy, macro-F1, ROC-AUC, per-class precision,
 recall and F1, and confusion matrices in class order 0, 1. ROC-AUC is null when
 the test split contains a single class.
 
+## Tune Phase 2
+
+Run `tune-phase2` **instead of** `phase2` with a completed Phase-1 checkpoint
+and a fresh output directory. The regular training and evaluation commands
+remain available.
+
+```sh
+docker compose run --rm pr-classifier tune-phase2 --dataset input/prepared.parquet --phase1 output/run-name/phase1 --output output/run-name/phase2 --trials 32 --seed 42
+```
+
+The frozen encoder runs once over eligible training and validation rows.
+`--encode-batch-size` (default 8) controls this step. The search keeps the
+resulting features in RAM and trains one 128 → 32 fusion head at a time with
+AdamW, a constant learning rate and the same initialization seed.
+
+| Parameter | Search space | Baseline |
+|---|---|---|
+| Learning rate | 0.0001–0.003, log scale | 0.001 |
+| Batch size | 4, 8, 16 | 8 |
+| Weight decay | 0.00001–0.1, log scale | 0.01 |
+| Dropout | 0–0.5, linear | 0.2 |
+
+The first trial uses the baseline. Each trial reports its best validation
+accuracy after three epochs before Optuna proposes the next configuration.
+The startup budget includes the baseline and equals one third of the trials
+rounded down, bounded to 1–10. Subsequent proposals use seeded TPE.
+
+After all initial trials, retain the top half (rounded down), train each
+survivor for one more epoch and repeat until one remains. Rank by the best
+validation accuracy seen so far, then lowest loss and earliest epoch. For
+32 trials the active counts are 32 → 16 → 8 → 4 → 2 → 1 (126 head epochs).
+Training continues from the latest weights and optimizer state. Only the
+best weights of the winner are exported in the usual Phase-2 format.
+
+`summary.json` records configurations (`c001`, `c002`, ...), validation
+histories, rankings, eliminations and the winner. Temporary head states are
+discarded during pruning and at exit. Run `evaluate` separately after selection.
+
 ## Share Run Artifacts
 
 The local `input/` and `output/` directories are excluded from Git. Share a

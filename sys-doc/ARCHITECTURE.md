@@ -383,6 +383,15 @@ Completed checkpoints contain `text/`, `tokenizer/` and `run.json`; Phase 2 also
    test partition is reserved for the final evaluation under `FR-ML-02`.
 8. Outcome-derived information and retrospective leakage are excluded from predictive input, as required by `BR-06`.
 
+The optional `tune-phase2` command caches frozen text representations and scaled
+metadata for training and validation in memory. Optuna TPE receives each trial's
+best validation accuracy after three epochs before the next proposal. Synchronous
+halving retains the top half rounded down, then advances each survivor by one
+epoch until one remains. Each active candidate has a temporary best head and a
+latest state for continuation, including AdamW and random generator states.
+The winner uses the existing Phase-2 artifact contract with a separate
+`summary.json` for search provenance. Inference reads the standard checkpoint.
+
 Current persistence combines local Parquet/CSV/JSON and model checkpoint files with an optional PostgreSQL path for raw and preprocessed records. Database imports validate the expected schema, run transactionally and roll back on failure; verification compares database content with source exports. Exact balancing policy, resolver exclusions and metadata-null handling remain configurable implementation behavior rather than binding product/research policy unless explicitly adopted in requirements.
 
 ## 10. Verification architecture
@@ -412,6 +421,7 @@ Current persistence combines local Parquet/CSV/JSON and model checkpoint files w
 | `FR-DATA-05`, `FR-PREP-05`, `NFR-REP-02` | File persistence plus PostgreSQL import/repository/verification path | `backend/data-collection/`, `backend/preprocessing/`, `database/` and tests | `INTEGRATED` offline persistence; one complete acquisition-to-model run remains to be demonstrated |
 | `FR-PREP-06` | Shared per-PR tokenization and offline dataset export | `backend/preprocessing/tokenization.py`, `backend/inference/model_serving.py` and `inference/test/test_trained_inference.py` | Verified through the deployed HTTP API on held-out PRs |
 | `FR-ML-01`–`FR-ML-04` | ModernBERT Phase 1, evaluation, checkpoint and offline Predictor | `backend/pr-classifier/` and its tests | `IMPLEMENTED-STANDALONE` |
+| `FR-ML-06` | Sequential Phase-2 search and synchronous halving | `backend/pr-classifier/hpo.py`, `test/test_hpo.py` | `IMPLEMENTED-STANDALONE` |
 | `FR-ML-05` | Phase 2 fusion implementation and comparison command | classifier code/tests | `IMPLEMENTED-STANDALONE`; scientific suitability/evidence open |
 | `FR-UI-01`, `FR-UI-02` | GitHub adapter and frontend state | `githubApi.ts`, frontend tests | `INTEGRATED` |
 | `FR-UI-03`, `FR-UI-05`–`FR-UI-08` | Evaluation client, panels, mode/provenance, exact payload inspection, optional Phase 2 metadata and errors | frontend services/components/tests | `INTEGRATED` with placeholder predictors |
