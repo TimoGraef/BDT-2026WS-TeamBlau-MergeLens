@@ -1,6 +1,7 @@
 import argparse
 import json
 import math
+import os
 import random
 import shutil
 from functools import partial
@@ -331,6 +332,8 @@ def main(argv=None):
         elif (args.epochs < 1 or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
               or not math.isfinite(args.weight_decay) or args.weight_decay < 0):
             parser.error("Use positive epochs and learning rate and nonnegative weight decay")
+        if args.command == "tune-phase2":
+            os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
         random.seed(args.seed)
         np.random.seed(args.seed)
         torch.manual_seed(args.seed)

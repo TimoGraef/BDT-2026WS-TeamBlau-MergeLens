@@ -30,6 +30,16 @@ def best_entry(config):
     return config["history"][config["best_epoch"] - 1]
 
 
+def leaderboard(configs):
+    ranked = sorted(configs, key=lambda c: score(best_entry(c)), reverse=True)
+    return [
+        {"id": c["id"], "source": c["source"], "best_epoch": c["best_epoch"],
+         "best_validation_accuracy": best_entry(c)["validation"]["accuracy"],
+         "best_validation_loss": best_entry(c)["validation"]["loss"], **c["params"]}
+        for c in ranked
+    ]
+
+
 def trial_summary(config):
     best = best_entry(config)["validation"]
     history = [
@@ -67,8 +77,9 @@ def advance(config, directory, text_model, training, validation, device, seed, r
         if epoch == 1 or score(entry) > score(best_entry(config)):
             config["best_epoch"] = epoch
             save_file(head.state_dict(), directory / "best.safetensors")
-        print(f"{config['id']} epoch {epoch}: val accuracy {entry['validation']['accuracy']:.4f}, "
-              f"best epoch {config['best_epoch']}")
+        print(f"  {config['id']} | epoch {epoch} | train loss {entry['train']['loss']:.4f} | "
+              f"val loss {entry['validation']['loss']:.4f} | val acc {entry['validation']['accuracy']:.2%} | "
+              f"best {best_entry(config)['validation']['accuracy']:.2%} (epoch {config['best_epoch']})")
 
     torch.save({
         "epoch": target_epoch, "head": head.state_dict(), "optimizer": optimizer.state_dict(),
@@ -89,8 +100,12 @@ def search(model, training, validation, output, device, trials, seed, run_epoch)
         epoch = 3
         for number in range(1, trials + 1):
             trial = study.ask(fixed_distributions=SEARCH_SPACE)
-            config = {"id": f"c{number:03d}", "params": trial.params, "history": []}
-            print(f"{config['id']}: {trial.params}")
+            source = "baseline" if number == 1 else "random" if number <= startup else "TPE"
+            params = trial.params
+            config = {"id": f"c{number:03d}", "source": source, "params": params, "history": []}
+            print(f"\n[{number}/{trials}] {config['id']} ({source}) | lr {params['learning_rate']:.4g} | "
+                  f"batch {params['batch_size']} | weight decay {params['weight_decay']:.4g} | "
+                  f"dropout {params['dropout']:.4f}")
             advance(config, root / config["id"], model.text_model, training, validation_batches,
                     device, seed, run_epoch, epoch)
             config["tpe_score"] = best_entry(config)["validation"]["accuracy"]
@@ -103,7 +118,7 @@ def search(model, training, validation, output, device, trials, seed, run_epoch)
             keep = max(1, len(active) // 2)
             ranking = [c["id"] for c in active]
             rounds.append({"epoch": epoch, "ranking": ranking, "survivors": ranking[:keep]})
-            print(f"Epoch {epoch}: keeping {keep}/{len(active)}: {', '.join(ranking[:keep])}")
+            print(f"\nAfter epoch {epoch} | keeping {keep}/{len(active)}: {', '.join(ranking[:keep])}")
             for config in active[keep:]:
                 config["eliminated_after"] = epoch
                 shutil.rmtree(root / config["id"])
@@ -116,14 +131,16 @@ def search(model, training, validation, output, device, trials, seed, run_epoch)
                         device, seed, run_epoch, epoch)
 
         winner = active[0]
+        print(f"Winner: {winner['id']} | epoch {winner['best_epoch']} | "
+              f"val acc {best_entry(winner)['validation']['accuracy']:.2%}")
         shutil.copyfile(root / winner["id"] / "best.safetensors", output / "fusion.safetensors")
 
     summary = {
+        "winner": winner["id"], "leaderboard": leaderboard(configs),
         "sampler": "TPESampler", "optuna_version": optuna.__version__, "seed": seed,
         "startup_trials": startup, "trials": trials, "initial_epochs": 3,
         "search_space": {name: json.loads(optuna.distributions.distribution_to_json(distribution))
                          for name, distribution in SEARCH_SPACE.items()},
-        "winner": winner["id"],
         "rounds": rounds, "configs": [trial_summary(config) for config in configs],
     }
     return winner, summary
