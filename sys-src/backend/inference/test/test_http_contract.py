@@ -31,6 +31,7 @@ class InferenceContractTests(unittest.TestCase):
                 expected = "merged" if probability >= 0.5 else "closed_without_merge"
                 self.assertEqual(result["predicted_class"], expected)
                 self.assertEqual(result["model_version"], "dummy-random-v1")
+                self.assertIsNone(result["warning"])
                 self.assertGreaterEqual(result["latency_ms"], 0)
 
     def test_predict_rejects_invalid_input(self):

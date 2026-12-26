@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { AuthorProfileCard } from './components/AuthorProfileCard';
 import { ComparePanel } from './components/ComparePanel';
 import { EvaluationHistory } from './components/EvaluationHistory';
 import { Header } from './components/Header';
@@ -148,10 +149,14 @@ export function App() {
     setInferenceError(null);
     setIsEvaluating(true);
     try {
-      const result = await evaluatePullRequest(
-        buildInferenceRequest(evaluatedPr),
-        { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
-      );
+      const request = buildInferenceRequest(evaluatedPr);
+      const result = {
+        ...(await evaluatePullRequest(request, {
+          mode: inferenceMode,
+          apiBaseUrl: inferenceApiUrl,
+        })),
+        request,
+      };
       if (requestId === evaluationRequestId.current) {
         setPrediction(result);
       }
@@ -187,10 +192,14 @@ export function App() {
           { owner, repo, number: item.number },
           { token: githubToken || undefined },
         );
-        const result = await evaluatePullRequest(
-          buildInferenceRequest(record),
-          { mode: inferenceMode, apiBaseUrl: inferenceApiUrl },
-        );
+        const request = buildInferenceRequest(record);
+        const result = {
+          ...(await evaluatePullRequest(request, {
+            mode: inferenceMode,
+            apiBaseUrl: inferenceApiUrl,
+          })),
+          request,
+        };
 
         setActivePr(record);
         setPrediction(result);
@@ -277,12 +286,25 @@ export function App() {
             onBatchEvaluateOpenPrs={handleBatchEvaluateOpenPrs}
           />
 
-          <PrPreviewCard
-            pr={activePr}
-            isEvaluating={isEvaluating || Boolean(batchProgress)}
-            includeContributorMetadata={includeContributorMetadata}
-            onEvaluate={handleEvaluate}
-          />
+          {activePr && (
+            <div className="overview-row">
+              <AuthorProfileCard login={activePr.authorLogin} profile={activePr.authorProfile} />
+              <PrPreviewCard
+                pr={activePr}
+                isEvaluating={isEvaluating || Boolean(batchProgress)}
+                includeContributorMetadata={includeContributorMetadata}
+                onEvaluate={handleEvaluate}
+              />
+            </div>
+          )}
+          {!activePr && (
+            <PrPreviewCard
+              pr={null}
+              isEvaluating={false}
+              includeContributorMetadata={includeContributorMetadata}
+              onEvaluate={handleEvaluate}
+            />
+          )}
 
           <PredictionPanel
             result={prediction}

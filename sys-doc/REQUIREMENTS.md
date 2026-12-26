@@ -104,6 +104,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | `FR-ML-03` | The system shall report class-sensitive evaluation evidence. | At minimum, per-class precision, recall and F1 plus a confusion matrix are available. |
 | `FR-ML-04` | The system shall preserve the trained model and all information required for consistent prediction. | The preserved model identifies its version, preprocessing assumptions and input-representation contract. |
 | `FR-ML-05` | If the separate seven-feature metadata experiment is conducted, it shall be evaluated against the text-only baseline without replacing it. | Results state incremental predictive effect and discuss completeness, bias, privacy and scientific suitability; the experiment remains outside MVP acceptance. |
+| `FR-ML-06` | The metadata experiment shall support a bounded, traceable search for training settings while preserving the deployed prediction contract. | Candidates are selected using validation data only. The search records settings, intermediate results and elimination decisions, and preserves one deployable winner. |
 
 ### 5.4 Interactive triage
 
@@ -118,6 +119,7 @@ Equal class balancing, an exact 80/10/10 partition ratio, exclusion of self-reso
 | `FR-UI-07` | The system shall explain the decision boundary. | The interface states that the result is not proof of quality and does not automate review decisions. |
 | `FR-UI-08` | The system shall provide actionable error feedback. | Retrieval, validation, connectivity and inference failures are distinguishable to the maintainer. |
 | `FR-UI-09` | The live MVP prediction path shall apply the trained title-and-description baseline to the selected pull request. | A raw pull-request request is transformed with the artifact's input contract and served by the recorded trained model; a heuristic or random result does not pass. |
+| `FR-UI-10` | The system shall provide a language-related reliability warning alongside a valid prediction when the PR is confidently detected as non-English. | The prediction remains available with a warning for confidently non-English input. English, uncertain and insufficient-text classifications do not trigger this warning. |
 
 ## 6. Non-functional requirements
 
@@ -198,11 +200,11 @@ Detailed technologies, components, interfaces and implementation evidence belong
 |---|---|---|
 | `FR-DATA-01`–`FR-DATA-05` | Substantially satisfied; collected records can be persisted as files and imported into PostgreSQL | Automatic continuity from acquisition into every later stage is not yet demonstrated as one reproducible run. |
 | `FR-PREP-01`–`FR-PREP-05`, `AC-06` | Substantially satisfied; preprocessing supports file-based and PostgreSQL-backed execution | Final scientific policies identified in Section 10 remain open. |
-| `FR-PREP-06` | Partially satisfied | One consistent representation path is not yet demonstrated from prepared records through interactive prediction. |
-| `FR-ML-01`–`FR-ML-04` | Substantially satisfied for standalone training, evaluation and prediction | End-to-end use by the interactive path is not established. |
+| `FR-PREP-06` | Shared representation implemented | Predictions for prepared records and the deployed API agreed on selected held-out cases. |
+| `FR-ML-01`–`FR-ML-04` | Substantially satisfied for standalone training, evaluation and deployed inference | Browser-to-model verification remains pending. |
 | `FR-ML-05` | Experimental implementation counts exclusions for missing author data and compares both models on the same eligible test PRs | Scientific suitability and comparative evidence remain open. |
 | `FR-UI-01`–`FR-UI-08` | Substantially satisfied, including placeholder-backed evaluation, exact payload inspection and optional Phase 2 metadata input | Placeholder behavior is not trained-model evidence. |
-| `FR-UI-09`, `AC-01`, `AC-07` | Not satisfied end to end | The deployed prediction path does not yet apply the recorded trained baseline. |
+| `FR-UI-09`, `AC-01`, `AC-07` | Trained API path verified; browser validation pending | The deployed API applies the recorded trained baseline and matches the offline predictor for selected held-out PRs. |
 | `NFR-REP-01` | Substantially satisfied: frontend and backend workflows install locked dependencies, run component tests, exercise PostgreSQL and verify the containerized frontend-to-inference contract | Scientific experiment provenance and one complete raw-data-to-served-model reproduction remain to be demonstrated. |
 
 ## 9. Traceability convention
