@@ -145,6 +145,30 @@
   year = {2023},
   doi = {10.1109/TSE.2022.3165056}
 }
+@inproceedings{akiba2019optuna,
+  author = {Akiba, Takuya and Sano, Shotaro and Yanase, Toshihiko and Ohta, Takeru and Koyama, Masanori},
+  title = {Optuna: A Next-generation Hyperparameter Optimization Framework},
+  booktitle = {Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery \& Data Mining},
+  pages = {2623--2631},
+  year = {2019},
+  publisher = {ACM},
+  doi = {10.1145/3292500.3330701}
+}
+@inproceedings{bergstra2011tpe,
+  author = {Bergstra, James and Bardenet, R\'emi and Bengio, Yoshua and K\'egl, Bal\'azs},
+  title = {Algorithms for Hyper-Parameter Optimization},
+  booktitle = {Advances in Neural Information Processing Systems 24},
+  pages = {2546--2554},
+  year = {2011}
+}
+@inproceedings{jamieson2016halving,
+  author = {Jamieson, Kevin and Talwalkar, Ameet},
+  title = {Non-stochastic Best Arm Identification and Hyperparameter Optimization},
+  booktitle = {Proceedings of the 19th International Conference on Artificial Intelligence and Statistics},
+  pages = {240--248},
+  year = {2016},
+  publisher = {PMLR}
+}
 \end{filecontents}
 
 \usepackage{tikz}
@@ -166,7 +190,7 @@
 \maketitle
 
 \begin{abstract}
-Integrators of popular open-source projects report the prioritization of incoming pull requests (PRs) as a central challenge. MergeLens is a web application that supports this triage step: for a selected PR, it displays the author's public profile, the scope of the change and a non-binding, model-estimated probability that the PR will be merged. The estimate is produced by a ModernBERT classifier trained on historical PR outcomes collected from GH Archive. This report describes the architecture of MergeLens, which separates an offline path for data acquisition, preprocessing and training from an online path consisting of a React single-page application and a FastAPI inference service. On a balanced test set of 736 PRs, the text-only classifier achieves an accuracy of 72.0\,\% and a ROC-AUC of 0.768; adding seven public author features increases the ROC-AUC to 0.793 while the accuracy remains unchanged.
+Integrators of popular open-source projects report the prioritization of incoming pull requests (PRs) as a central challenge. MergeLens is a web application that supports this triage step: for a selected PR, it displays the author's public profile, the scope of the change and a non-binding, model-estimated probability that the PR will be merged. The estimate is produced by a ModernBERT classifier trained on historical PR outcomes collected from GH Archive. This report describes the architecture of MergeLens, which separates an offline path for data acquisition, preprocessing and training from an online path consisting of a React single-page application and a FastAPI inference service. On a balanced test set of 736 PRs, the text-only classifier achieves an accuracy of 72.0\,\% and a ROC-AUC of 0.768. A fusion model that adds seven public author features, tuned by a 32-configuration search, improves validation accuracy but reaches 71.2\,\% accuracy and a ROC-AUC of 0.765 on the test set; it detects more merged PRs at the cost of more false positives and shows no overall improvement.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -212,7 +236,7 @@ MergeLens interacts with two external systems: the GitHub REST API, which provid
 \node[store] (reg) at (17.2,2.2) {Model artifacts\\\scriptsize Phase 1/2 checkpoints,\\\scriptsize tokenizer, \texttt{run.json}};
 % offline
 \node[box] (col) at (4.3,-3.4) {Data collection\\\scriptsize extraction, labeling,\\\scriptsize API enrichment};
-\node[store] (db) at (8.6,-3.4) {PostgreSQL 17\\\scriptsize raw and enriched PRs};
+\node[store] (db) at (8.6,-3.4) {PostgreSQL 17\\\scriptsize optional persistence};
 \node[box] (pre) at (12.9,-3.4) {Preprocessing\\\scriptsize cleaning, language filter,\\\scriptsize dedup, balanced splits};
 \node[box] (tok) at (12.9,-1.35) {Tokenization\\\scriptsize ModernBERT tokenizer;\\\scriptsize Parquet snapshot};
 \node[box] (clf) at (17.2,-1.35) {PR classifier\\\scriptsize Phase 1 text, Phase 2 fusion;\\\scriptsize training + evaluation};
@@ -226,8 +250,8 @@ MergeLens interacts with two external systems: the GitHub REST API, which provid
 \draw[todo] (reg) -- node[below,font=\scriptsize,yshift=-1pt]{load} (pred);
 \draw[flow] (gha) -- node[above,font=\scriptsize]{events} (col);
 \draw[flow] (gh.south east) -- node[pos=.5,right,font=\scriptsize]{enrichment} (col.north west);
-\draw[flow] (col) -- (db);
-\draw[flow] (db) -- (pre);
+\draw[flow,dashed] (col) -- node[above,font=\scriptsize]{optional} (db);
+\draw[flow] ([xshift=6mm]col.north) to[bend left=12] node[above,font=\scriptsize]{Parquet} ([xshift=-6mm]pre.north);
 \draw[flow] (pre) -- (tok);
 \draw[flow] (tok) -- node[below,font=\scriptsize,yshift=-1pt]{Parquet} (clf);
 \draw[art] (clf) -- node[right,font=\scriptsize,align=left]{versioned\\checkpoints} (reg);
@@ -299,12 +323,12 @@ The inference service is a FastAPI \cite{fastapi} application with two endpoints
 At startup, the service loads the trained checkpoints and validates their manifests; if a configured checkpoint cannot be loaded, startup fails. If all seven author features are present, the service applies the Phase~2 model (text and author features); otherwise it applies the Phase~1 model (text only). Tokenization and feature scaling reuse the code of the training pipeline, so that online inputs undergo the same transformation as the training data. Since the frontend only depends on the response format, it did not have to change when the trained model replaced the initial placeholder.
 
 \subsection{Data Tier and Offline Pipeline}
-The collector reads hourly event archives from GH Archive \cite{gharchive}, extracts PRs whose final state is either merged or closed without merging, enriches them via the GitHub REST API and stores them in PostgreSQL \cite{postgresql}. Preprocessing removes records with missing identifiers or labels and PRs closed by their own author, since their outcome does not reflect an integrator decision. It discards PRs that the Lingua language detector classifies as non-English with a confidence of at least 0.9. Near-duplicate PRs (MinHash over word 3-shingles, estimated Jaccard similarity $\geq 0.85$) form a group that is assigned to a single partition, which prevents leakage between training and test data. Finally, title and description are tokenized, with the title placed first and the description truncated to a total of 1{,}024 tokens.
+The collector streams hourly event archives from GH Archive \cite{gharchive} for January to November 2026 (7{,}944 files, 41.7 million PR events) and reconstructs PR lifecycles by matching opening and terminal events, excluding bot accounts. This yields 2.13 million completed PRs, but without title, description or author profile, and with an unknown outcome for every plain \texttt{closed} event. A seeded sample is therefore enriched via the GitHub REST API, whose \texttt{merged} field supplies the label: 408 of 5{,}000 archived closures (8.2\,\%) turned out to be merges, so treating closures as negatives would have produced wrong labels. Since 88.6\,\% of PRs in a first 50{,}000-PR sample were resolved by their own authors, the final run keeps only PRs resolved by another account, which better matches the triage setting; it exported 10{,}000 PRs from 120{,}718 candidates. Exports are written as Parquet; PostgreSQL \cite{postgresql} serves as optional persistence with schema validation. Preprocessing removes records with missing identifiers or labels and discards PRs that the Lingua language detector classifies as non-English with a confidence of at least 0.9. Near-duplicate PRs (MinHash over word 3-shingles, estimated Jaccard similarity $\geq 0.85$) form a group that is assigned to a single partition, which prevents leakage between training and test data. Finally, title and description are tokenized, with the title placed first and the description truncated to a total of 1{,}024 tokens.
 
-The classifier is based on ModernBERT-base \cite{warner2025modernbert}, an encoder with 149 million parameters and a native context length of 8{,}192 tokens. Training uses PyTorch \cite{paszke2019pytorch} and Hugging Face Transformers \cite{wolf2020transformers} and proceeds in two phases. Phase~1 fine-tunes the last two of the 22 encoder layers and the classification head on title and description. Phase~2 freezes this model and trains a two-layer fusion network on its 768-dimensional text representation concatenated with seven author features: followers, following, public repositories, public gists, presence of a biography, presence of a public e-mail address, and account age at PR creation. Because the text representation is identical in both phases, differences between them can be attributed to the author features. Both phases train for three epochs with a fixed seed and retain the epoch with the highest validation accuracy. Each phase stores its weights together with a manifest that records the dataset hash, the code version and all parameters.
+The classifier is based on ModernBERT-base \cite{warner2025modernbert}, an encoder with 149 million parameters and a native context length of 8{,}192 tokens. Training uses PyTorch \cite{paszke2019pytorch} and Hugging Face Transformers \cite{wolf2020transformers} and proceeds in two phases. Phase~1 fine-tunes the last two of the 22 encoder layers and the classification head on title and description. Phase~2 freezes this model and trains a two-layer fusion network on its 768-dimensional text representation concatenated with seven author features: followers, following, public repositories, public gists, presence of a biography, presence of a public e-mail address, and account age at PR creation. Phase~1 trains for three epochs with a fixed learning rate of $2\cdot10^{-5}$. For Phase~2, the frozen text vectors are computed once and cached, and Optuna \cite{akiba2019optuna} searches learning rate, batch size, weight decay and dropout over 32 configurations, proposed by the Tree-structured Parzen Estimator \cite{bergstra2011tpe} after ten initial ones. Synchronous successive halving \cite{jamieson2016halving} trains all configurations for three epochs and then keeps the better half after every further epoch, which needs 126 instead of 224 head epochs. Both phases select the epoch with the highest validation accuracy; the test set is not used for selection. Each phase stores its weights together with a manifest that records the dataset hash, the code version and all parameters.
 
 \subsection{Design Decisions}
-Three decisions shape the architecture. \emph{Training and serving are separated} by versioned artifacts. This keeps GPU workloads out of the request path and avoids the hidden coupling described by Sculley et al.\ \cite{sculley2015debt}; the price is an explicit hand-over of model files. \emph{The browser calls GitHub directly} instead of going through a backend proxy. This saves a component and keeps personal access tokens out of the backend, but subjects the application to the rate limit of the GitHub REST API. \emph{The interface between frontend and inference service is model-independent.} It allowed frontend and model to be developed in parallel and confined the replacement of an initial placeholder by the trained model to the backend.
+Three decisions shape the architecture. \emph{Training and serving are separated} by versioned artifacts. This keeps GPU workloads out of the request path and avoids the hidden coupling described by Sculley et al.\ \cite{sculley2015debt}; the price is an explicit hand-over of model files. \emph{The browser calls GitHub directly} instead of going through a backend proxy. This saves a component and keeps personal access tokens out of the backend, but subjects the application to the rate limit of the GitHub REST API. \emph{The interface between frontend and inference service is model-independent.} It allowed frontend and model to be developed in parallel and confined the replacement of an initial placeholder by the trained model to the backend. \emph{Phase~2 reuses the frozen Phase~1 encoder.} Caching its text vectors makes a 32-configuration search affordable on a single GPU, but it prevents the encoder from adapting to the author features.
 
 \subsection{Infrastructure and Deployment}
 \begin{figure*}[t]
@@ -340,10 +364,10 @@ All runtime components are defined in a single Docker Compose \cite{docker-compo
 
 \section{Quality Assurance}
 
-Quality assurance relies on automated tests at several levels. Unit tests cover each pipeline stage and the frontend services, integration tests run against a real PostgreSQL instance, and contract tests check the HTTP interface of the inference service. A dedicated test trains small checkpoints with the production training code and checks that the running service reproduces their offline predictions. Two GitHub Actions \cite{github-actions} workflows execute these tests on every pull request. The frontend workflow additionally checks types and builds the production bundle, and the backend workflow starts the complete stack with Docker Compose and sends a sample request through it.
+Quality assurance relies on automated tests at several levels. Unit tests cover each pipeline stage and the frontend services, integration tests run against a real PostgreSQL instance, and contract tests check the HTTP interface of the inference service. A dedicated test trains small checkpoints with the production training code and checks that the running service reproduces their offline predictions. In total, 20 data-collection tests, 14 classifier tests and 9 model-serving tests run on synthetic fixtures; three further HTTP tests load the trained checkpoints into the container and confirm that served and offline predictions agree in class and within $10^{-5}$ in probability for both phases. Two GitHub Actions \cite{github-actions} workflows execute the automated tests on every pull request. The frontend workflow additionally checks types and builds the production bundle, and the backend workflow starts the complete stack with Docker Compose and sends a sample request through it.
 
 \section{Evaluation}
-The classifier was trained and evaluated on 7{,}360 English PRs, split into 5{,}888 for training and 736 each for validation and testing, with equal numbers of merged and closed PRs in each split. All metrics refer to a single training run (seed~42). Table~\ref{tab:results} shows the results on the test set.
+The classifier was trained and evaluated on 7{,}360 English PRs, split into 5{,}888 for training and 736 each for validation and testing, with equal numbers of merged and closed PRs in each split. All metrics refer to a single seed (42). Phase~2 uses the best search configuration, selected at epoch~6 with a validation accuracy of 68.6\,\% compared with 67.1\,\% for Phase~1. Table~\ref{tab:results} shows the results on the test set.
 
 \begin{table}[t]
 \caption{Results on the held-out test set (736 PRs, balanced, single run, threshold 0.5).}
@@ -353,26 +377,27 @@ The classifier was trained and evaluated on 7{,}360 English PRs, split into 5{,}
 \toprule
  & Text only & Text + author \\
 \midrule
-Accuracy & 72.0\,\% & 72.0\,\% \\
-ROC-AUC & 0.768 & 0.793 \\
-Macro-F1 & 0.720 & 0.716 \\
-Recall (merged) & 0.698 & 0.848 \\
-Recall (closed) & 0.742 & 0.592 \\
+Accuracy & 72.0\,\% & 71.2\,\% \\
+ROC-AUC & 0.768 & 0.765 \\
+Macro-F1 & 0.720 & 0.711 \\
+Recall (merged) & 0.698 & 0.758 \\
+Recall (closed) & 0.742 & 0.666 \\
+Correct / 736 & 530 & 524 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Both models exceed the chance level of 50\,\% on the balanced test set; the PR text thus carries information about the outcome. Adding author features leaves the accuracy unchanged but shifts the operating point: at the threshold of 0.5, the Phase~2 model correctly identifies 55 additional merged PRs and misclassifies 55 additional closed PRs as merged. Its higher ROC-AUC indicates better ranking across all thresholds; as only one run was performed, the robustness of this difference has not been established. Whether the shifted trade-off is desirable depends on the use case, which supports keeping author features optional.
+Both models exceed the chance level of 50\,\% on the balanced test set; the PR text thus carries information about the outcome. The validation gain of Phase~2 does not carry over to the test set: at the threshold of 0.5, it identifies 22 additional merged PRs but misclassifies 28 additional closed PRs as merged, and its ROC-AUC and test loss (0.596 vs.\ 0.585) are slightly worse. The data therefore provide no evidence that the author features improve predictions overall; they mainly shift the operating point towards higher merge recall. This result supports keeping author features optional and Phase~1 as the default whenever they are incomplete.
 
 \section{Discussion and Lessons Learned}
 With respect to the architectural goals, the separation of training and serving allowed the team to develop the data pipeline, the classifier and the web application largely independently, and the model-independent interface allowed the trained model to replace the placeholder without touching the frontend. In the frontend, the handling of incomplete author data and of concurrent requests required more effort than anticipated and is covered by dedicated regression tests.
 
 The main lesson concerns integration. A passing contract test verifies the interface, not the model behind it. Only a test that compares served with offline predictions verifies that the deployed service applies the trained model.
 
-The evaluation has four limitations. First, it is based on a single training run without hyperparameter optimization and without a simpler baseline such as TF-IDF with logistic regression, so the benefit of the Transformer over such models is not quantified. Second, the balanced test set does not reflect the natural ratio of merged to closed PRs, so the accuracy does not transfer to deployment. Third, author profiles were retrieved after the PRs had been closed and may reflect later changes, a potential source of temporal leakage for Phase~2. Fourth, a historical merge is only a proxy for review priority, and the usefulness of MergeLens for maintainers has not been studied.
+The evaluation has four limitations. First, it uses a single seed, Phase~1 was not tuned, and no simpler baseline such as TF-IDF with logistic regression was trained, so the benefit of the Transformer is not quantified. Moreover, Phase~2 differs from Phase~1 in both its inputs and its separately trained head; a text-only head trained the same way would be needed to isolate the effect of the author features, and the test split had already been inspected in earlier experiments. Second, the balanced test set does not reflect the natural ratio of merged to closed PRs, so the accuracy does not transfer to deployment. Third, the sample requires both events within the observation window and excludes author-resolved PRs, so it underrepresents long-lived PRs and its 54\,\% merge rate is not representative of GitHub. In addition, author profiles and texts were retrieved after the PRs had been closed and may reflect later changes, a potential source of temporal leakage for Phase~2. Fourth, a historical merge is only a proxy for review priority, and the usefulness of MergeLens for maintainers has not been studied.
 
 \section{Conclusion and Future Work}
-MergeLens demonstrates a PR triage application in which an offline learning path and an online serving path are coupled exclusively through versioned model artifacts. A partially fine-tuned ModernBERT model predicts historical merge outcomes from the PR text alone with an accuracy of 72.0\,\% on balanced data. Future work comprises an end-to-end test from browser to model, repeated training runs with classical baselines, a calibration analysis, and a user study with maintainers.
+MergeLens demonstrates a PR triage application in which an offline learning path and an online serving path are coupled exclusively through versioned model artifacts. A partially fine-tuned ModernBERT model predicts historical merge outcomes from the PR text alone with an accuracy of 72.0\,\% on balanced data. Future work comprises an end-to-end test from browser to model, displaying the language warning that the API already returns, repeated training runs with classical baselines, a calibration analysis, and a user study with maintainers.
 
 \section*{Acknowledgments}
 Generative AI was utilized to generate sections of this Work, including text, tables, graphs, code, data, and citations. All generated content was reviewed by the authors and checked against the repository and the recorded experiment results.
