@@ -1,4 +1,4 @@
-import type {
+import type { InferenceWarning,
   InferenceMode,
   InferenceRequest,
   InferenceResult,
@@ -30,6 +30,15 @@ interface RawInferenceResponse {
   score?: number;
   model_version?: string;
   latency_ms?: number;
+  warning?: { code?: unknown; message?: unknown } | null;
+}
+
+function extractWarning(raw: RawInferenceResponse): InferenceWarning | undefined {
+  const warning = raw.warning;
+  if (warning && warning.code === 'non_english' && typeof warning.message === 'string') {
+    return { code: 'non_english', message: warning.message };
+  }
+  return undefined;
 }
 
 function normalizePredictedClass(raw: RawInferenceResponse, mergeProbability: number): PredictionClass {
@@ -227,5 +236,6 @@ export async function evaluatePullRequest(
     latencyMs: typeof data.latency_ms === 'number' ? data.latency_ms : measuredLatency,
     mode: 'live',
     evaluatedAt: new Date().toISOString(),
+    ...(extractWarning(data) ? { warning: extractWarning(data) } : {}),
   };
 }

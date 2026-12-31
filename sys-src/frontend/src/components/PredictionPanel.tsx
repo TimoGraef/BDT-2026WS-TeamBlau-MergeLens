@@ -59,6 +59,11 @@ export function PredictionPanel({
               trained classifier. Scores are for UI demonstration only.
             </div>
           )}
+          {result.warning && (
+            <div className="alert alert-warning" role="alert" data-testid="language-warning">
+              <strong>Language warning:</strong> {result.warning.message}
+            </div>
+          )}
           <div className="prediction-hero">
             <div className="prediction-summary">
               <span className="section-label">Predicted Outcome</span>

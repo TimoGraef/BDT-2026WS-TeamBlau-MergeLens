@@ -9,7 +9,7 @@ on:
       - ".github/workflows/frontend-ci.yml"
   push:
     branches:
-      - ci/frontend-checks
+      - main
     paths:
       - "sys-src/frontend/**"
       - ".github/workflows/frontend-ci.yml"
