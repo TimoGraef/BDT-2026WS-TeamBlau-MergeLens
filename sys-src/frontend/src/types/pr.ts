@@ -93,6 +93,11 @@ export interface InferenceRequest {
   account_age_days?: number | null;
 }
 
+export interface InferenceWarning {
+  code: 'non_english';
+  message: string;
+}
+
 export interface InferenceResult {
   predictedClass: PredictionClass;
   mergeProbability: number;
@@ -101,6 +106,8 @@ export interface InferenceResult {
   latencyMs: number;
   mode: InferenceMode;
   evaluatedAt: string;
+  /** Reliability warning returned by the inference API, e.g. for non-English input. */
+  warning?: InferenceWarning;
   /** Exact payload sent to POST /predict (attached by the app for transparency). */
   request?: InferenceRequest;
 }

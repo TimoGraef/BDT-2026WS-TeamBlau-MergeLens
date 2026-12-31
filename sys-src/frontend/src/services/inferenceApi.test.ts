@@ -70,6 +70,33 @@ describe('inferenceApi', () => {
     });
   });
 
+  it('passes through the non-English warning and ignores unknown warning codes', async () => {
+    const respond = (warning: unknown) =>
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            predicted_class: 'closed_without_merge',
+            merge_probability: 0.31,
+            model_version: 'mergelens-phase1',
+            latency_ms: 12,
+            warning,
+          }),
+          { status: 200 },
+        ),
+      );
+    const options = { mode: 'live' as const, apiBaseUrl: 'http://inference:8000' };
+    const pr = { title: 'fix: 修复登录', description: '修复了登录页面的错误' };
+
+    const warned = await evaluatePullRequest(pr, { ...options, fetchImpl: respond({ code: 'non_english', message: 'Language differs.' }) });
+    expect(warned.warning).toEqual({ code: 'non_english', message: 'Language differs.' });
+
+    const unknown = await evaluatePullRequest(pr, { ...options, fetchImpl: respond({ code: 'other', message: 'x' }) });
+    expect(unknown.warning).toBeUndefined();
+
+    const none = await evaluatePullRequest(pr, { ...options, fetchImpl: respond(null) });
+    expect(none.warning).toBeUndefined();
+  });
+
   it('forwards optional Phase 2 contributor metadata without changing baseline fields', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
