@@ -57,9 +57,10 @@ export function PrLoaderForm({
     <section className="card loader-card" aria-label="Retrieve pull request">
       <div className="card-header">
         <div>
-          <h2 className="card-title">1. Retrieve Pull Request via GitHub API</h2>
+          <h2 className="card-title">1. Retrieve Pull Request from GitHub</h2>
           <p className="card-description">
-            Fetch a single public PR by URL or shorthand, or triage all open PRs in a repository.
+            Fetch a single public PR by URL or shorthand, or triage all open PRs in a repository
+            (GitHub REST API v2022-11-28).
           </p>
         </div>
       </div>

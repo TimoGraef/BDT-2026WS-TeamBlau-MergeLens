@@ -1,4 +1,6 @@
 import type {
+  AuthorAccountType,
+  AuthorProfile,
   ContributorMetadata,
   OpenPullRequestSummary,
   PullRequestRecord,
@@ -13,6 +15,12 @@ const PR_URL_PATTERN =
   /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:\/.*)?$/;
 const PR_SHORTHAND_PATTERN = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#(\d+)$/;
 const REPO_PATTERN = /^(?:https?:\/\/(?:www\.)?github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
+
+export const GITHUB_REST_API_VERSION = '2022-11-28';
+export const GITHUB_SOURCE_ENDPOINTS = [
+  'GET /repos/{owner}/{repo}/pulls/{number}',
+  'GET /users/{login}',
+] as const;
 
 export class GitHubApiError extends Error {
   readonly status?: number;
@@ -43,39 +51,96 @@ interface GitHubPullResponse {
     avatar_url?: string;
   } | null;
   labels?: Array<{ name?: string }>;
+  additions?: number;
+  deletions?: number;
+  changed_files?: number;
+  commits?: number;
+  comments?: number;
+  review_comments?: number;
+  base?: { ref?: string; repo?: { full_name?: string } | null } | null;
+  head?: { ref?: string; label?: string } | null;
 }
 
-interface GitHubUserResponse {
-  followers: number;
-  following: number;
-  public_repos: number;
-  public_gists: number;
-  bio: string | null;
-  email: string | null;
+export interface GitHubUserResponse {
+  login: string;
+  name?: string | null;
+  avatar_url?: string | null;
+  html_url?: string;
+  type?: string;
+  bio?: string | null;
+  company?: string | null;
+  location?: string | null;
+  blog?: string | null;
+  email?: string | null;
+  followers?: number;
+  following?: number;
+  public_repos?: number;
+  public_gists?: number;
   created_at: string;
 }
 
-async function fetchContributorMetadata(
+function emptyToNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function toCount(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function mapAccountType(raw: string | undefined): AuthorAccountType {
+  if (raw === 'Bot' || raw === 'Organization') return raw;
+  return 'User';
+}
+
+/** Maps the GitHub Users response; account age is measured at PR opening time. */
+export function mapAuthorProfile(user: GitHubUserResponse, prCreatedAt: string): AuthorProfile {
+  const ageMs = Date.parse(prCreatedAt) - Date.parse(user.created_at);
+  return {
+    login: user.login,
+    name: emptyToNull(user.name),
+    avatarUrl: user.avatar_url || null,
+    htmlUrl: user.html_url || `https://github.com/${encodeURIComponent(user.login)}`,
+    bio: emptyToNull(user.bio),
+    company: emptyToNull(user.company),
+    location: emptyToNull(user.location),
+    blog: emptyToNull(user.blog),
+    email: emptyToNull(user.email),
+    type: mapAccountType(user.type),
+    followers: user.followers ?? 0,
+    following: user.following ?? 0,
+    publicRepos: user.public_repos ?? 0,
+    publicGists: user.public_gists ?? 0,
+    createdAt: user.created_at,
+    accountAgeDays: Number.isFinite(ageMs) && ageMs >= 0 ? Math.floor(ageMs / 86_400_000) : null,
+  };
+}
+
+/** The 7 author features of the Phase 2 model, derived from the full profile. */
+export function deriveContributorMetadata(profile: AuthorProfile): ContributorMetadata {
+  return {
+    followers: profile.followers,
+    following: profile.following,
+    publicRepos: profile.publicRepos,
+    publicGists: profile.publicGists,
+    hasBio: Boolean(profile.bio),
+    hasPublicEmail: Boolean(profile.email),
+    accountAgeDays: profile.accountAgeDays,
+  };
+}
+
+async function fetchAuthorProfile(
   login: string,
   prCreatedAt: string,
   baseUrl: string,
   headers: HeadersInit,
   fetchFn: typeof fetch,
-): Promise<ContributorMetadata | null> {
+): Promise<AuthorProfile | null> {
   try {
     const response = await fetchFn(`${baseUrl}/users/${encodeURIComponent(login)}`, { headers });
     if (!response.ok) return null;
     const user = (await response.json()) as GitHubUserResponse;
-    const ageMs = Date.parse(prCreatedAt) - Date.parse(user.created_at);
-    return {
-      followers: user.followers,
-      following: user.following,
-      publicRepos: user.public_repos,
-      publicGists: user.public_gists,
-      hasBio: Boolean(user.bio?.trim()),
-      hasPublicEmail: Boolean(user.email?.trim()),
-      accountAgeDays: Number.isFinite(ageMs) && ageMs >= 0 ? Math.floor(ageMs / 86_400_000) : null,
-    };
+    return mapAuthorProfile({ ...user, login: user.login || login }, prCreatedAt);
   } catch {
     return null;
   }
@@ -120,7 +185,7 @@ export function parseRepositoryInput(input: string): { owner: string; repo: stri
 function buildHeaders(token?: string): HeadersInit {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
+    'X-GitHub-Api-Version': GITHUB_REST_API_VERSION,
   };
   if (token && token.trim().length > 0) {
     headers.Authorization = `Bearer ${token.trim()}`;
@@ -132,14 +197,14 @@ async function handleGitHubError(response: Response, contextLabel: string): Prom
   const remaining = response.headers.get('x-ratelimit-remaining');
   if (response.status === 403 && remaining === '0') {
     throw new GitHubApiError(
-      'GitHub API rate limit reached (60 unauthenticated requests/hour). Provide a session GitHub token in settings or retry later.',
+      'GitHub REST API rate limit reached (60 unauthenticated requests/hour). Provide a session GitHub token in settings or retry later.',
       403,
       true,
     );
   }
   if (response.status === 429) {
     throw new GitHubApiError(
-      'GitHub API rate limit exceeded. Wait a moment or provide a session GitHub token.',
+      'GitHub REST API rate limit exceeded. Wait a moment or provide a session GitHub token.',
       429,
       true,
     );
@@ -158,7 +223,7 @@ async function handleGitHubError(response: Response, contextLabel: string): Prom
   }
 
   throw new GitHubApiError(
-    `GitHub API request failed (HTTP ${response.status}). Please retry.`,
+    `GitHub REST API request failed (HTTP ${response.status}). Please retry.`,
     response.status,
   );
 }
@@ -183,7 +248,7 @@ export async function fetchPullRequest(
     response = await fetchFn(endpoint, { headers: buildHeaders(options?.token) });
   } catch {
     throw new GitHubApiError(
-      'Network error while contacting GitHub API. Check your connection and try again.',
+      'Network error while contacting GitHub REST API. Check your connection and try again.',
     );
   }
 
@@ -193,8 +258,8 @@ export async function fetchPullRequest(
 
   const data = (await response.json()) as GitHubPullResponse;
   const authorLogin = data.user?.login;
-  const contributorMetadata = authorLogin
-    ? await fetchContributorMetadata(
+  const authorProfile = authorLogin
+    ? await fetchAuthorProfile(
         authorLogin,
         data.created_at,
         baseUrl,
@@ -213,8 +278,18 @@ export async function fetchPullRequest(
     draft: Boolean(data.draft),
     authorLogin: authorLogin ?? 'unknown',
     authorAvatarUrl: data.user?.avatar_url ?? null,
-    contributorMetadata,
+    authorProfile,
+    contributorMetadata: authorProfile ? deriveContributorMetadata(authorProfile) : null,
     htmlUrl: data.html_url,
+    repoFullName: data.base?.repo?.full_name || `${ref.owner}/${ref.repo}`,
+    baseRef: data.base?.ref ?? '',
+    headLabel: data.head?.label || data.head?.ref || '',
+    additions: toCount(data.additions),
+    deletions: toCount(data.deletions),
+    changedFiles: toCount(data.changed_files),
+    commits: toCount(data.commits),
+    comments: toCount(data.comments),
+    reviewComments: toCount(data.review_comments),
     createdAt: data.created_at,
     updatedAt: data.updated_at,
     mergedAt: data.merged_at ?? null,
@@ -239,7 +314,7 @@ export async function fetchOpenPullRequests(
     response = await fetchFn(endpoint, { headers: buildHeaders(options?.token) });
   } catch {
     throw new GitHubApiError(
-      'Network error while listing open pull requests from GitHub API.',
+      'Network error while listing open pull requests from GitHub REST API.',
     );
   }
 

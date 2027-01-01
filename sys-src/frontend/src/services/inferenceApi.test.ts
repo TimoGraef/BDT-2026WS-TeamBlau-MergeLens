@@ -70,6 +70,73 @@ describe('inferenceApi', () => {
     });
   });
 
+  it('passes through the non-English warning and ignores unknown warning codes', async () => {
+    const respond = (warning: unknown) =>
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            predicted_class: 'closed_without_merge',
+            merge_probability: 0.31,
+            model_version: 'mergelens-phase1',
+            latency_ms: 12,
+            warning,
+          }),
+          { status: 200 },
+        ),
+      );
+    const options = { mode: 'live' as const, apiBaseUrl: 'http://inference:8000' };
+    const pr = { title: 'fix: 修复登录', description: '修复了登录页面的错误' };
+
+    const warned = await evaluatePullRequest(pr, { ...options, fetchImpl: respond({ code: 'non_english', message: 'Language differs.' }) });
+    expect(warned.warning).toEqual({ code: 'non_english', message: 'Language differs.' });
+
+    const unknown = await evaluatePullRequest(pr, { ...options, fetchImpl: respond({ code: 'other', message: 'x' }) });
+    expect(unknown.warning).toBeUndefined();
+
+    const none = await evaluatePullRequest(pr, { ...options, fetchImpl: respond(null) });
+    expect(none.warning).toBeUndefined();
+  });
+
+  it('forwards optional Phase 2 contributor metadata without changing baseline fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          predicted_class: 'closed_without_merge',
+          merge_probability: 0.3,
+          model_version: 'phase-2-placeholder',
+          latency_ms: 4,
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await evaluatePullRequest(
+      {
+        title: '  feat: metadata input  ',
+        description: '  Optional profile signals.  ',
+        user_followers: 42,
+        user_public_repos: 7,
+        user_has_bio: true,
+        account_age_days: 900,
+      },
+      { mode: 'live', apiBaseUrl: 'http://inference:8000/', fetchImpl: fetchMock },
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://inference:8000/predict',
+      expect.objectContaining({
+        body: JSON.stringify({
+          title: 'feat: metadata input',
+          description: 'Optional profile signals.',
+          user_followers: 42,
+          user_public_repos: 7,
+          user_has_bio: true,
+          account_age_days: 900,
+        }),
+      }),
+    );
+  });
+
   it('handles live API errors and invalid probability responses', async () => {
     const unreachableFetch = vi.fn().mockRejectedValue(new TypeError('connection refused'));
     await expect(

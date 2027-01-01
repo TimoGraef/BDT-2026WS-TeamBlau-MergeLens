@@ -1,0 +1,166 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "sys-src/backend/**"
+      - "sys-src/database/**"
+      - "sys-src/docker-compose.yml"
+      - ".github/workflows/backend-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "sys-src/backend/**"
+      - "sys-src/database/**"
+      - "sys-src/docker-compose.yml"
+      - ".github/workflows/backend-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-backend:
+    name: Data, preprocessing, inference and database
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: mergelens
+          POSTGRES_USER: mergelens
+          POSTGRES_PASSWORD: ci-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mergelens -d mergelens"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MERGELENS_TEST_DSN: postgresql://mergelens:ci-test-only@localhost:5432/mergelens
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            sys-src/backend/data-collection/requirements.txt
+            sys-src/backend/preprocessing/requirements.txt
+            sys-src/backend/inference/requirements.txt
+            sys-src/database/requirements.txt
+      - name: Install isolated core dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest httpx
+          python -m pip install -r sys-src/backend/data-collection/requirements.txt
+          python -m pip install -r sys-src/backend/preprocessing/requirements.txt
+          python -m pip install -r sys-src/backend/inference/requirements.txt
+          python -m pip install -r sys-src/database/requirements.txt
+      - name: Run root-level backend tests against PostgreSQL
+        run: >-
+          python -m pytest -q
+          sys-src/backend/data-collection/test
+          sys-src/backend/preprocessing/tests
+          sys-src/backend/inference/test
+          sys-src/database/tests
+
+  pr-classifier:
+    name: PR classifier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: sys-src/backend/pr-classifier/requirements.txt
+      - name: Install classifier dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r sys-src/backend/pr-classifier/requirements.txt
+      - name: Run classifier tests
+        working-directory: sys-src/backend/pr-classifier
+        run: python -m pytest -q test
+
+  model-serving:
+    name: Trained checkpoint serving
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            sys-src/backend/inference/requirements.txt
+            sys-src/backend/inference/requirements-model.txt
+            sys-src/backend/pr-classifier/requirements.txt
+      - name: Install model-serving dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest httpx
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            -r sys-src/backend/inference/requirements.txt \
+            -r sys-src/backend/inference/requirements-model.txt \
+            -r sys-src/backend/pr-classifier/requirements.txt
+      - name: Verify real checkpoints through the HTTP contract
+        env:
+          PYTHONPATH: sys-src/backend/inference:sys-src/backend/pr-classifier
+        run: python -m pytest -q sys-src/backend/inference/test/test_model_serving.py
+
+  compose-integration:
+    name: Frontend to inference container contract
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-test-only
+      MERGELENS_MODEL_DIR: ""
+      VITE_INFERENCE_MODE: live
+      VITE_INFERENCE_API_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify model selection configuration
+        working-directory: sys-src
+        run: |
+          env -u MERGELENS_MODEL_DIR docker compose config --format json | python -c 'import json, sys; assert json.load(sys.stdin)["services"]["inference"]["environment"]["MERGELENS_MODEL_DIR"] == "/models"'
+          docker compose config --format json | python -c 'import json, sys; assert json.load(sys.stdin)["services"]["inference"]["environment"]["MERGELENS_MODEL_DIR"] == ""'
+      - name: Build and start the application surfaces
+        working-directory: sys-src
+        run: docker compose up -d --build postgres inference frontend
+      - name: Verify the model runtime in the inference image
+        working-directory: sys-src
+        run: docker compose run --rm --no-deps --entrypoint python inference -c "from model_serving import ModelServer"
+      - name: Wait for services and verify contracts
+        run: |
+          for attempt in {1..30}; do
+            curl --fail --silent http://127.0.0.1:8000/health && break
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8000/health
+          curl --fail --silent http://127.0.0.1:3000/ >/dev/null
+          curl --fail --silent \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"CI integration","description":"Verify frontend and inference deployment contract"}' \
+            http://127.0.0.1:8000/predict >/tmp/prediction.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path('/tmp/prediction.json').read_text())
+          assert payload['predicted_class'] in {'merged', 'closed_without_merge'}
+          assert 0 <= payload['merge_probability'] <= 1
+          assert payload['model_version'] == 'dummy-random-v1'
+          PY
+      - name: Show container logs on failure
+        if: failure()
+        working-directory: sys-src
+        run: docker compose logs --no-color
+      - name: Stop containers
+        if: always()
+        working-directory: sys-src
+        run: docker compose down -v
